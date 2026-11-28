@@ -211,23 +211,54 @@ Rules:
 
 ### API
 
-- Prefix `/api/v1`, plural resource names.
-- Status codes by meaning: `201` create, `204` delete, `409` conflict, `422` validation.
+- Prefix `/api/v1`. Resources are plural nouns; no verbs in paths.
+- HTTP semantics:
+  - `GET` — read, `POST` — create, `PATCH` — partial update,
+    `PUT` — idempotent create or replace, `DELETE` — remove.
+  - A state transition is a `PATCH` on the resource
+    (`{"status": "PUBLISHED"}`), never a separate action endpoint.
+  - An action that produces a resource is modelled as that resource:
+    `POST /auth/verification-codes`, `POST /auth/sessions`.
+- Nesting is at most two levels: `/events/{eventId}/registrations`.
+- Emails, codes, and session tokens never appear in the path.
+- Status codes by meaning: `201` create (+ `Location`), `202` async delivery,
+  `204` delete, `400` invalid request, `401` unauthenticated, `403` forbidden,
+  `404` missing, `409` conflict, `422` validation, `429` rate limited.
 - Pagination: `limit` / `offset`, with an upper bound.
 - Lists have a stable sort order.
 - Each router gets its own OpenAPI tag.
-- Idempotency where repeats matter: event registration, adding an agenda slot to the plan.
+- Idempotency where repeats matter:
+  `PUT /events/{eventId}/registrations/me`,
+  `PUT /users/me/agenda-selections/{agendaItemId}`.
+- Singleton aliases `me` and `current` are allowed:
+  `/users/me`, `/auth/sessions/current`.
 
 ### Security
 
 - Sign-in codes: 8 digits, 10-minute TTL, at most 5 attempts, stored as HMAC-SHA256 with a server secret.
 - Organizer passwords (when set): `argon2id`.
-- Sessions: an opaque token in an `httpOnly; Secure; SameSite=Lax` cookie, stored hashed in the DB.
-  30-day TTL, rotated on sign-in, revoked on logout.
+- Sessions: an opaque token in an `httpOnly; SameSite=Lax; Path=/` cookie (`Secure` except local),
+  stored hashed in the DB. 30-day TTL, rotated on sign-in, revoked on logout.
 - CSRF: `Origin` check on unsafe methods.
-- Rate limiting on `request code`, `verify`, and login.
+- Rate limiting on code creation and session creation.
 - The response to a code request is always identical — no email enumeration.
 - Push endpoints and tokens are never logged.
+
+### Authentication API
+
+Cookie sessions only. No JWT: the token is a random opaque string, stored hashed in the DB.
+The cookie is `HttpOnly; SameSite=Lax; Path=/`, `Secure` everywhere except `APP_ENV=local`,
+with a 30-day TTL.
+
+- `POST /auth/verification-codes` `{email}` → `202`. Always the same response.
+- `POST /auth/sessions` `{email, code}` → `201`, sets the cookie.
+  With a password (#82): `{email, password}` on the same endpoint.
+- `GET /users/me` → the current user.
+- `DELETE /auth/sessions/current` → `204`, clears the cookie.
+- `DELETE /auth/sessions` → `204`, revokes every session of the user.
+- `PUT /users/me/password` `{currentPassword, newPassword}` → `204`.
+- `POST /auth/password-reset-codes` `{email}` → `202`.
+- `POST /auth/password-resets` `{email, code, newPassword}` → `204`, revokes all sessions.
 
 ---
 
@@ -239,6 +270,8 @@ Rules:
   Local state — `useState` / context, and only when necessary.
 - One typed API client in `shared/api`. `fetch` with `credentials: "include"`.
   Errors are normalized to a single type.
+- The session lives only in an `httpOnly` cookie. Never store tokens in JS,
+  `localStorage`, or `sessionStorage`. Auth state comes from `GET /users/me`.
 - Forms — `react-hook-form` + `zod`; schemas are reused.
 - Routing — React Router; pages are lazy-loaded.
 - Styling — Tailwind. No inline styles.
