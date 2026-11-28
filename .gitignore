@@ -92,5 +92,6 @@ dist/
 .idea/
 .vscode/
 
-# Domain Model 
-diag.improved.png
+# Local PostgreSQL dev cluster data / logs (host-installed pg from db/scripts)
+.pgdata/
+.pglog/

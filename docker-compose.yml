@@ -27,5 +27,32 @@ services:
       - "${SMTP_PORT:-1025}:1025"
       - "${MAILPIT_UI_PORT:-8025}:8025"
 
+  api:
+    build:
+      context: ./backend/src
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Inside the compose network the app talks to the db/mailpit services
+      # by name, not to localhost published ports.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-eventsys}:${POSTGRES_PASSWORD:-eventsys}@db:5432/${POSTGRES_DB:-eventsys}
+      SMTP_HOST: mailpit
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      # Live source for uvicorn --reload
+      - ./backend/src/app:/app/app
+      # Keep the container's own venv instead of any host one
+      - api_venv:/app/.venv
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
 volumes:
   pgdata:
+  api_venv:
