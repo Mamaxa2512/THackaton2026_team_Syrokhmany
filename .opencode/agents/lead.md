@@ -9,6 +9,9 @@ permissions:
     resource: "*"
     effect: deny
   - action: subagent
+    resource: "explore"
+    effect: allow
+  - action: subagent
     resource: "backend"
     effect: allow
   - action: subagent

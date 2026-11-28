@@ -11,12 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, NotFound, Validation
 from app.events.enums import EventStatus, EventType, EventVisibility
-from app.events.models import Event, Venue
-from app.events.repository import EventRepository, VenueRepository
+from app.events.models import Event, EventPerk, Venue
+from app.events.repository import EventPerkRepository, EventRepository, VenueRepository
 from app.events.schemas import (
     EventCreate,
     EventList,
+    EventPerkCreate,
+    EventPerkList,
     EventPerkRead,
+    EventPerkUpdate,
     EventSummary,
     EventUpdate,
     PublicEvent,
@@ -32,6 +35,17 @@ from app.users.schemas import UserRead
 MANAGE_ROLES = frozenset({OrganizerRole.OWNER, OrganizerRole.ADMIN, OrganizerRole.MANAGER})
 ALL_ROLES = frozenset(OrganizerRole)
 NULLABLE_UPDATE_FIELDS = frozenset({"venue_id"})
+PERK_NULLABLE_UPDATE_FIELDS = frozenset(
+    {
+        "description",
+        "image_url",
+        "sizes",
+        "note",
+        "location_note",
+        "available_from",
+        "available_until",
+    }
+)
 
 
 class EventService:
@@ -324,6 +338,127 @@ class EventService:
             limit=limit,
             offset=offset,
         )
+
+
+class EventPerkService:
+    """Manage and read the on-site perks of a single event."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._events = EventRepository(session)
+        self._perks = EventPerkRepository(session)
+        self._organizers = OrganizerService(session)
+
+    @staticmethod
+    def _to_read(perk: EventPerk) -> EventPerkRead:
+        return EventPerkRead.model_validate(perk)
+
+    @staticmethod
+    def _check_window(available_from: datetime | None, available_until: datetime | None) -> None:
+        if (
+            available_from is not None
+            and available_until is not None
+            and available_until <= available_from
+        ):
+            raise Validation("availableUntil must be after availableFrom")
+
+    @staticmethod
+    def _ensure_editable(event: Event) -> None:
+        if event.status == EventStatus.CANCELLED:
+            raise Conflict("Cancelled events cannot be edited", code="event_cancelled")
+
+    async def _managed_event(self, event_id: UUID, user: UserRead) -> Event:
+        event = await self._events.get_event(event_id)
+        if event is None:
+            raise NotFound("Event not found", code="event_not_found")
+        await self._organizers.require_role(event.organizer_id, user, MANAGE_ROLES)
+        return event
+
+    async def _managed_perk(self, event_id: UUID, perk_id: UUID) -> EventPerk:
+        perk = await self._perks.get_perk(event_id, perk_id)
+        if perk is None:
+            raise NotFound("Perk not found", code="perk_not_found")
+        return perk
+
+    async def list_perks(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        limit: int,
+        offset: int,
+    ) -> EventPerkList:
+        await self._managed_event(event_id, user)
+        perks, total = await self._perks.list_perks(event_id, limit=limit, offset=offset)
+        return EventPerkList(
+            items=[self._to_read(perk) for perk in perks],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_perk(
+        self,
+        event_id: UUID,
+        perk_id: UUID,
+        user: UserRead,
+    ) -> EventPerkRead:
+        await self._managed_event(event_id, user)
+        perk = await self._managed_perk(event_id, perk_id)
+        return self._to_read(perk)
+
+    async def create_perk(
+        self,
+        event_id: UUID,
+        payload: EventPerkCreate,
+        user: UserRead,
+    ) -> EventPerkRead:
+        event = await self._managed_event(event_id, user)
+        self._ensure_editable(event)
+        self._check_window(payload.available_from, payload.available_until)
+        perk = EventPerk(event_id=event.id, **payload.model_dump())
+        await self._perks.add_perk(perk)
+        return self._to_read(perk)
+
+    async def update_perk(
+        self,
+        event_id: UUID,
+        perk_id: UUID,
+        payload: EventPerkUpdate,
+        user: UserRead,
+    ) -> EventPerkRead:
+        event = await self._managed_event(event_id, user)
+        self._ensure_editable(event)
+        perk = await self._managed_perk(event_id, perk_id)
+
+        data = payload.model_dump(exclude_unset=True)
+        for field, value in data.items():
+            if value is None and field not in PERK_NULLABLE_UPDATE_FIELDS:
+                raise Validation(f"{field} cannot be null")
+
+        self._check_window(
+            data.get("available_from", perk.available_from),
+            data.get("available_until", perk.available_until),
+        )
+        if data.get("sizes") is not None:
+            data["sizes"] = list(data["sizes"])
+
+        for field, value in data.items():
+            setattr(perk, field, value)
+        await self._session.flush()
+        return self._to_read(perk)
+
+    async def delete_perk(
+        self,
+        event_id: UUID,
+        perk_id: UUID,
+        user: UserRead,
+    ) -> None:
+        event = await self._managed_event(event_id, user)
+        self._ensure_editable(event)
+        perk = await self._managed_perk(event_id, perk_id)
+        await self._perks.delete_perk(perk)
+        await self._session.flush()
 
 
 class VenueService:

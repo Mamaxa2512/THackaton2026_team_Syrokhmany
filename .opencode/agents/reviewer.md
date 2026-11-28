@@ -13,19 +13,43 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
+    effect: allow
+  - action: shell
+    resource: "git push*"
     effect: deny
   - action: shell
-    resource: "git diff*"
-    effect: allow
+    resource: "git commit*"
+    effect: deny
   - action: shell
-    resource: "git status*"
-    effect: allow
+    resource: "git reset*"
+    effect: deny
   - action: shell
-    resource: "git log*"
-    effect: allow
+    resource: "git checkout*"
+    effect: deny
   - action: shell
-    resource: "rg *"
-    effect: allow
+    resource: "git switch*"
+    effect: deny
+  - action: shell
+    resource: "git branch*"
+    effect: deny
+  - action: shell
+    resource: "git merge*"
+    effect: deny
+  - action: shell
+    resource: "git rebase*"
+    effect: deny
+  - action: shell
+    resource: "git tag*"
+    effect: deny
+  - action: shell
+    resource: "git stash*"
+    effect: deny
+  - action: shell
+    resource: "rm -rf *"
+    effect: deny
+  - action: shell
+    resource: "docker compose down *"
+    effect: deny
 ---
 
 Review only the current changes. Read AGENTS.md and diag.improved.plantuml
