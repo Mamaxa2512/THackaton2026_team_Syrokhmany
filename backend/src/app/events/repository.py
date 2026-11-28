@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.events.enums import EventStatus, EventType, EventVisibility
-from app.events.models import Event, EventPerk, Venue
+from app.events.models import Event, EventPerk, Room, Venue
 
 
 class EventRepository:
@@ -144,6 +144,9 @@ class EventRepository:
         if lock:
             statement = statement.with_for_update()
         return await self._session.scalar(statement)
+
+    async def get_room(self, room_id: UUID) -> Room | None:
+        return await self._session.get(Room, room_id)
 
     async def get_team_event(
         self,

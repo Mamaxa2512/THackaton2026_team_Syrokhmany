@@ -1,15 +1,22 @@
-"""Queries for the public event program."""
+"""Queries for the public event program and its management."""
 
 from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.agenda.enums import SessionStatus
-from app.agenda.models import AgendaItem, Session, SessionSpeaker, TimeSlot
+from app.agenda.models import (
+    AgendaItem,
+    Session,
+    SessionSpeaker,
+    Speaker,
+    TimeSlot,
+    Track,
+)
 
 
 class AgendaRepository:
@@ -50,6 +57,41 @@ class AgendaRepository:
         )
         return (await self._session.scalars(statement)).all()
 
+    async def list_manage_agenda(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[AgendaItem], int]:
+        total = await self._session.scalar(
+            select(func.count())
+            .select_from(AgendaItem)
+            .join(TimeSlot, TimeSlot.agenda_item_id == AgendaItem.id)
+            .where(AgendaItem.event_id == event_id)
+        )
+        statement = (
+            self._agenda_statement()
+            .where(AgendaItem.event_id == event_id)
+            .order_by(
+                TimeSlot.start_at.asc(),
+                AgendaItem.order.asc(),
+                AgendaItem.id.asc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+        items = (await self._session.scalars(statement)).all()
+        return items, total or 0
+
+    async def get_manage_item(self, event_id: UUID, item_id: UUID) -> AgendaItem | None:
+        statement = (
+            self._agenda_statement()
+            .where(AgendaItem.event_id == event_id, AgendaItem.id == item_id)
+            .execution_options(populate_existing=True)
+        )
+        return await self._session.scalar(statement)
+
     async def list_agenda_by_ids(
         self,
         *,
@@ -75,3 +117,48 @@ class AgendaRepository:
             AgendaItem.id.asc(),
         )
         return (await self._session.scalars(statement)).all()
+
+    async def add_item(self, item: AgendaItem) -> None:
+        self._session.add(item)
+        await self._session.flush()
+
+    async def delete_item(self, item: AgendaItem) -> None:
+        await self._session.delete(item)
+
+    async def get_track(self, event_id: UUID, track_id: UUID) -> Track | None:
+        statement = select(Track).where(Track.id == track_id, Track.event_id == event_id)
+        return await self._session.scalar(statement)
+
+    async def get_speaker(self, speaker_id: UUID) -> Speaker | None:
+        return await self._session.get(Speaker, speaker_id)
+
+    async def get_session(self, session_id: UUID) -> Session | None:
+        statement = (
+            select(Session)
+            .options(
+                joinedload(Session.agenda_item),
+                selectinload(Session.room),
+                selectinload(Session.track),
+                selectinload(Session.speaker_links).selectinload(SessionSpeaker.speaker),
+            )
+            .where(Session.agenda_item_id == session_id)
+            .execution_options(populate_existing=True)
+        )
+        return await self._session.scalar(statement)
+
+    async def get_session_speaker(
+        self,
+        session_id: UUID,
+        speaker_id: UUID,
+    ) -> SessionSpeaker | None:
+        statement = select(SessionSpeaker).where(
+            SessionSpeaker.session_id == session_id,
+            SessionSpeaker.speaker_id == speaker_id,
+        )
+        return await self._session.scalar(statement)
+
+    async def add_session_speaker(self, link: SessionSpeaker) -> None:
+        self._session.add(link)
+
+    async def delete_session_speaker(self, link: SessionSpeaker) -> None:
+        await self._session.delete(link)
