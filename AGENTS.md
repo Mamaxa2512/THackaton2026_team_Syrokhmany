@@ -474,3 +474,32 @@ A task is done when:
 8. Run the quality gates before finishing.
 9. Do not rebuild the diagram PNG.
 10. When something is ambiguous, ask instead of guessing.
+
+---
+
+## 13. Multi-agent workflow
+
+The project defines its agent team in `.opencode/agents/`; `lead` is the
+default primary agent and `.opencode/opencode.jsonc` selects it.
+
+| Agent | Mode | Responsibility |
+|---|---|---|
+| `lead` | primary | decompose, delegate, return findings to the owner, commit |
+| `backend` | subagent | one backend domain slice with migration and tests |
+| `frontend` | subagent | React/TypeScript PWA features |
+| `tester` | subagent | independent tests and regression coverage |
+| `reviewer` | subagent | read-only review of the diff against this file and the diagram |
+| `qa` | subagent | runs every quality gate and reports exact failures |
+
+Flow: explore → `backend` ∥ `frontend` → `tester` → `reviewer` ∥ `qa` →
+`lead` commits.
+
+- Only `lead` commits, pushes or reverts. Subagents never touch git history.
+- `lead` sends a finding back to the agent that owns the file instead of
+  rewriting another agent's layer itself.
+- A change is merged only after `qa` is green; findings from `reviewer` are
+  fixed or explicitly declined with a reason.
+- Each subagent reports: files changed, commands run, results, and anything
+  left for another agent. No report means the work is not done.
+- The workflow does not relax this file: scope, layering, security and DoD
+  rules still apply to every agent.
