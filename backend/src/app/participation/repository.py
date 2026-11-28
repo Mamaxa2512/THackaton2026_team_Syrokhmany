@@ -11,7 +11,7 @@ from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.participation.enums import RegistrationStatus
-from app.participation.models import AgendaSelection, EventRegistration
+from app.participation.models import AgendaSelection, EventFeedback, EventRegistration
 
 ATTENDEE_STATUSES = (
     RegistrationStatus.CONFIRMED,
@@ -23,6 +23,85 @@ ATTENDEE_STATUSES = (
 class ParticipationRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def get_event_feedback(
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        lock: bool = False,
+    ) -> EventFeedback | None:
+        statement = select(EventFeedback).where(
+            EventFeedback.event_id == event_id,
+            EventFeedback.user_id == user_id,
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return await self._session.scalar(statement.execution_options(populate_existing=True))
+
+    async def save_event_feedback(self, feedback: EventFeedback) -> None:
+        self._session.add(feedback)
+        await self._session.flush()
+
+    async def list_event_feedback(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[EventFeedback], int]:
+        total = await self._session.scalar(
+            select(func.count())
+            .select_from(EventFeedback)
+            .where(EventFeedback.event_id == event_id)
+        )
+        items = (
+            await self._session.scalars(
+                select(EventFeedback)
+                .where(EventFeedback.event_id == event_id)
+                .order_by(EventFeedback.submitted_at.desc(), EventFeedback.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return items, total or 0
+
+    async def event_feedback_summary(
+        self,
+        event_id: UUID,
+    ) -> tuple[float | None, int, float | None, int]:
+        row = (
+            await self._session.execute(
+                select(
+                    func.avg(EventFeedback.overall_rating),
+                    func.count(EventFeedback.id),
+                    func.avg(EventFeedback.organizer_rating),
+                    func.count(EventFeedback.id),
+                ).where(EventFeedback.event_id == event_id)
+            )
+        ).one()
+        return (
+            float(row[0]) if row[0] is not None else None,
+            int(row[1] or 0),
+            float(row[2]) if row[2] is not None else None,
+            int(row[3] or 0),
+        )
+
+    async def feedback_event_ids_for_user(
+        self,
+        user_id: UUID,
+        event_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        if not event_ids:
+            return set()
+        return set(
+            await self._session.scalars(
+                select(EventFeedback.event_id).where(
+                    EventFeedback.user_id == user_id,
+                    EventFeedback.event_id.in_(event_ids),
+                )
+            )
+        )
 
     async def get_registration(
         self,
@@ -36,6 +115,21 @@ class ParticipationRepository:
                 EventRegistration.user_id == user_id,
             )
         )
+
+    async def get_registration_by_id(
+        self,
+        *,
+        event_id: UUID,
+        registration_id: UUID,
+        lock: bool = False,
+    ) -> EventRegistration | None:
+        statement = select(EventRegistration).where(
+            EventRegistration.event_id == event_id,
+            EventRegistration.id == registration_id,
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return await self._session.scalar(statement.execution_options(populate_existing=True))
 
     async def create_registration(
         self,
@@ -84,13 +178,18 @@ class ParticipationRepository:
         *,
         limit: int,
         offset: int,
-    ) -> tuple[Sequence[EventRegistration], int]:
+    ) -> tuple[Sequence[EventRegistration], int, int]:
         conditions: list[ColumnElement[bool]] = [
             EventRegistration.event_id == event_id,
             EventRegistration.status.in_(ATTENDEE_STATUSES),
         ]
         total = await self._session.scalar(
             select(func.count()).select_from(EventRegistration).where(*conditions)
+        )
+        checked_in_count = await self._session.scalar(
+            select(func.count())
+            .select_from(EventRegistration)
+            .where(*conditions, EventRegistration.checked_in_at.is_not(None))
         )
         registrations = (
             await self._session.scalars(
@@ -104,7 +203,7 @@ class ParticipationRepository:
                 .offset(offset)
             )
         ).all()
-        return registrations, total or 0
+        return registrations, total or 0, checked_in_count or 0
 
     async def list_active_registration_pairs(self) -> Sequence[tuple[UUID, UUID]]:
         """Return every (user_id, event_id) pair that may receive plan mail."""

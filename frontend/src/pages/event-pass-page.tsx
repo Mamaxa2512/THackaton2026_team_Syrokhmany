@@ -191,7 +191,7 @@ export function EventPassPage() {
               role="status"
               className="col-span-2 rounded-[12px] bg-surface px-3 py-2 text-center text-[12px] text-muted-foreground"
             >
-              The connected backend does not support QR check-in yet.
+              Event staff can scan this registration QR code to check you in.
             </p>
           )}
         </div>
@@ -199,7 +199,7 @@ export function EventPassPage() {
         <p className="text-[14px] leading-snug text-muted-foreground">
           {USE_MOCK_API
             ? `Show this scannable QR pass at the ${hall} entrance. Generated locally on your device — works offline.`
-            : 'This QR code contains your registration reference. The connected backend does not yet support check-in scanning.'}
+            : 'This QR code contains your registration reference for check-in at the event.'}
         </p>
       </div>
     </ScreenLayout>

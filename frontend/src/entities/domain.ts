@@ -253,6 +253,7 @@ export interface EventRegistration {
   id: string
   eventId: string
   userId: string
+  passCode?: string
   status: RegistrationStatus
   createdAt: string
   checkedInAt: string | null
@@ -328,6 +329,7 @@ export type VenueRating = 'GOOD' | 'OK' | 'POOR'
 
 export interface EventFeedbackPayload {
   overallRating: number
+  organizerRating: number
   venueRating: VenueRating | null
   sessionRatings: Record<string, number>
   comment: string
@@ -337,6 +339,14 @@ export interface EventFeedbackRecord extends EventFeedbackPayload {
   id: string
   eventId: string
   submittedAt: string
+}
+
+export interface EventFeedbackSummary {
+  eventId: string
+  averageOverallRating: number | null
+  overallRatingCount: number
+  averageOrganizerRating: number | null
+  organizerRatingCount: number
 }
 
 export type CalendarProvider = 'GOOGLE' | 'MICROSOFT'

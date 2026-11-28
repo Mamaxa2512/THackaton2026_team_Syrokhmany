@@ -9,7 +9,7 @@ import {
 } from '@/features/auth/use-auth'
 import { CalendarConnections } from '@/features/calendar/calendar-connections'
 import { USE_MOCK_API } from '@/shared/api/config'
-import { getShortTimezoneName } from '@/shared/lib/date'
+import { getShortTimezoneName, getUserTimezone } from '@/shared/lib/date'
 import { Avatar } from '@/shared/ui/avatar'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -43,6 +43,9 @@ function ProfileForm({ user }: ProfileFormProps) {
     user.avatarUrl ?? null,
   )
   const [locale, setLocale] = useState<Language>(user.locale)
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    user.notificationsEnabled,
+  )
   const [showName, setShowName] = useState(user.showNameToAttendees ?? true)
   const [showCalendarSync, setShowCalendarSync] = useState(false)
 
@@ -62,17 +65,34 @@ function ProfileForm({ user }: ProfileFormProps) {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
-    if (!USE_MOCK_API) return
-    await updateProfileMutation.mutateAsync({
-      nickname,
-      name: fullName,
-      company,
-      contacts,
-      avatarUrl,
-      locale,
-      showNameToAttendees: showName,
-    })
-    showToast('Profile saved', 'success')
+    try {
+      await updateProfileMutation.mutateAsync(
+        USE_MOCK_API
+          ? {
+              nickname,
+              name: fullName,
+              company,
+              contacts,
+              avatarUrl,
+              locale,
+              timezone: getUserTimezone(),
+              notificationsEnabled,
+              showNameToAttendees: showName,
+            }
+          : {
+              name: fullName.trim() || null,
+              locale,
+              timezone: getUserTimezone(),
+              notificationsEnabled,
+            },
+      )
+      showToast('Profile saved', 'success')
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Could not save your profile.',
+        'error',
+      )
+    }
   }
 
   const handleSignOut = async () => {
@@ -88,7 +108,9 @@ function ProfileForm({ user }: ProfileFormProps) {
           role="status"
           className="rounded-[14px] bg-surface px-4 py-3 text-[13px] text-muted-foreground"
         >
-          Profile editing is not supported by the connected backend yet.
+          Name, language, time zone, and notification settings are saved to your
+          account. The remaining profile fields are not supported by the
+          connected backend.
         </p>
       )}
 
@@ -133,7 +155,6 @@ function ProfileForm({ user }: ProfileFormProps) {
         value={fullName}
         onChange={(e) => setFullName(e.target.value)}
         placeholder="Your name"
-        disabled={!USE_MOCK_API}
       />
 
       <Input
@@ -171,7 +192,6 @@ function ProfileForm({ user }: ProfileFormProps) {
             id="profile-language"
             value={locale}
             onChange={(e) => setLocale(e.target.value as Language)}
-            disabled={!USE_MOCK_API}
             className="cursor-pointer bg-transparent text-right text-[15px] text-muted-foreground focus:outline-none"
           >
             {(Object.keys(LANGUAGE_LABELS) as Language[]).map((key) => (
@@ -180,6 +200,17 @@ function ProfileForm({ user }: ProfileFormProps) {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[15px] font-medium text-foreground">
+            Event notifications
+          </span>
+          <Switch
+            checked={notificationsEnabled}
+            onChange={setNotificationsEnabled}
+            ariaLabel="Enable event notifications"
+          />
         </div>
 
         <div className="flex items-center justify-between gap-3">
@@ -208,13 +239,11 @@ function ProfileForm({ user }: ProfileFormProps) {
         type="submit"
         variant="primary"
         fullWidth
-        disabled={!USE_MOCK_API || updateProfileMutation.isPending}
+        disabled={updateProfileMutation.isPending}
       >
         {updateProfileMutation.isPending
           ? 'Saving...'
-          : USE_MOCK_API
-            ? 'Save profile'
-            : 'Editing unavailable'}
+          : 'Save profile'}
       </Button>
 
       <div className="flex items-center justify-between pt-2">

@@ -11,22 +11,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agenda.schemas import AgendaItemRead
 from app.agenda.service import AgendaService
-from app.core.errors import Forbidden, NotFound
+from app.core.errors import Conflict, Forbidden, NotFound, Validation
 from app.events.schemas import EventSummary
 from app.events.service import EventService
 from app.participation.calendar import build_plan_calendar as build_calendar
 from app.participation.enums import RegistrationStatus
-from app.participation.models import EventRegistration
+from app.participation.models import EventFeedback, EventRegistration
 from app.participation.repository import ParticipationRepository
 from app.participation.schemas import (
     AgendaPlanDayRead,
     AgendaPlanRead,
     AgendaSelectionRead,
+    EventFeedbackItem,
+    EventFeedbackList,
+    EventFeedbackRead,
+    EventFeedbackSummary,
+    EventFeedbackWrite,
     MyRegistrationList,
     MyRegistrationRead,
     PlanConflictRead,
     RegistrationAttendeeList,
     RegistrationAttendeeRead,
+    RegistrationCheckInRequest,
+    RegistrationCheckInResult,
     RegistrationRead,
 )
 from app.users.models import UserStatus
@@ -57,7 +64,15 @@ class ParticipationService:
 
     @staticmethod
     def _to_read(registration: EventRegistration) -> RegistrationRead:
-        return RegistrationRead.model_validate(registration)
+        return RegistrationRead(
+            id=registration.id,
+            event_id=registration.event_id,
+            user_id=registration.user_id,
+            pass_code=registration.id.hex,
+            status=registration.status,
+            created_at=registration.created_at,
+            checked_in_at=registration.checked_in_at,
+        )
 
     async def register_for_event(
         self,
@@ -169,6 +184,10 @@ class ParticipationService:
             limit=limit,
             offset=offset,
         )
+        feedback_event_ids = await self._repository.feedback_event_ids_for_user(
+            user_id,
+            [registration.event_id for registration in registrations],
+        )
         events = await self._events.list_event_summaries(
             [registration.event_id for registration in registrations]
         )
@@ -181,6 +200,7 @@ class ParticipationService:
                 MyRegistrationRead(
                     **self._to_read(registration).model_dump(),
                     event=event,
+                    feedback_submitted=registration.event_id in feedback_event_ids,
                 )
             )
         return MyRegistrationList(
@@ -193,12 +213,14 @@ class ParticipationService:
     async def list_event_attendees(
         self,
         event_id: UUID,
+        user: UserRead,
         *,
         limit: int,
         offset: int,
     ) -> RegistrationAttendeeList:
-        """List attendees of one event; the caller has already checked access."""
-        registrations, total = await self._repository.list_event_registrations(
+        """List attendees of one event after checking event-scoped access."""
+        await self._events.require_event_access(event_id, user)
+        registrations, total, checked_in_count = await self._repository.list_event_registrations(
             event_id,
             limit=limit,
             offset=offset,
@@ -209,14 +231,16 @@ class ParticipationService:
         by_id = {user.id: user for user in users}
         items: list[RegistrationAttendeeRead] = []
         for registration in registrations:
-            user = by_id.get(registration.user_id)
-            if user is None:  # pragma: no cover - deleting a user cascades
+            attendee_user = by_id.get(registration.user_id)
+            if attendee_user is None:  # pragma: no cover - deleting a user cascades
                 continue
             items.append(
                 RegistrationAttendeeRead(
                     registration_id=registration.id,
                     user_id=registration.user_id,
-                    name=user.name,
+                    name=attendee_user.name,
+                    email=attendee_user.email,
+                    pass_code=registration.id.hex,
                     status=registration.status,
                     created_at=registration.created_at,
                     checked_in_at=registration.checked_in_at,
@@ -225,9 +249,203 @@ class ParticipationService:
         return RegistrationAttendeeList(
             items=items,
             total=total,
+            checked_in_count=checked_in_count,
             limit=limit,
             offset=offset,
         )
+
+    async def submit_event_feedback(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        payload: EventFeedbackWrite,
+        now: datetime,
+    ) -> EventFeedbackRead:
+        event = await self._events.get_published_event_summary(event_id)
+        if now < event.end_at:
+            raise Conflict(
+                "Feedback can be submitted after the event ends", code="feedback_not_open"
+            )
+
+        registration = await self._repository.get_registration(
+            event_id=event_id,
+            user_id=user.id,
+        )
+        if registration is None or registration.status not in (
+            RegistrationStatus.CONFIRMED,
+            RegistrationStatus.ATTENDED,
+        ):
+            raise Forbidden(
+                "An active event registration is required",
+                code="registration_required",
+            )
+
+        for agenda_item_id in payload.session_ratings:
+            await self._agenda.ensure_item_in_event(event_id, agenda_item_id)
+
+        feedback = await self._repository.get_event_feedback(
+            event_id=event_id,
+            user_id=user.id,
+            lock=True,
+        )
+        if feedback is None:
+            feedback = EventFeedback(
+                event_id=event_id,
+                user_id=user.id,
+                overall_rating=payload.overall_rating,
+                organizer_rating=payload.organizer_rating,
+                venue_rating=payload.venue_rating,
+                session_ratings={str(key): value for key, value in payload.session_ratings.items()},
+                comment=payload.comment,
+                submitted_at=now,
+            )
+            try:
+                async with self._session.begin_nested():
+                    await self._repository.save_event_feedback(feedback)
+            except IntegrityError:
+                feedback = await self._repository.get_event_feedback(
+                    event_id=event_id,
+                    user_id=user.id,
+                    lock=True,
+                )
+                if feedback is None:
+                    raise
+
+        feedback.overall_rating = payload.overall_rating
+        feedback.organizer_rating = payload.organizer_rating
+        feedback.venue_rating = payload.venue_rating
+        feedback.session_ratings = {
+            str(key): value for key, value in payload.session_ratings.items()
+        }
+        feedback.comment = payload.comment
+        feedback.submitted_at = now
+        await self._session.flush()
+        return EventFeedbackRead.model_validate(feedback)
+
+    async def get_my_event_feedback(
+        self,
+        event_id: UUID,
+        user: UserRead,
+    ) -> EventFeedbackRead:
+        await self._events.get_event_summary(event_id)
+        feedback = await self._repository.get_event_feedback(
+            event_id=event_id,
+            user_id=user.id,
+        )
+        if feedback is None:
+            raise NotFound("Feedback not found", code="feedback_not_found")
+        return EventFeedbackRead.model_validate(feedback)
+
+    async def get_event_feedback_summary(self, event_id: UUID) -> EventFeedbackSummary:
+        await self._events.get_published_event_summary(event_id)
+        (
+            overall_average,
+            overall_count,
+            organizer_average,
+            organizer_count,
+        ) = await self._repository.event_feedback_summary(event_id)
+        return EventFeedbackSummary(
+            event_id=event_id,
+            average_overall_rating=overall_average,
+            overall_rating_count=overall_count,
+            average_organizer_rating=organizer_average,
+            organizer_rating_count=organizer_count,
+        )
+
+    async def list_event_feedback(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        limit: int,
+        offset: int,
+    ) -> EventFeedbackList:
+        await self._events.require_event_manager(event_id, user)
+        feedback_rows, total = await self._repository.list_event_feedback(
+            event_id,
+            limit=limit,
+            offset=offset,
+        )
+        users = await self._users.list_users([row.user_id for row in feedback_rows])
+        users_by_id = {user.id: user for user in users}
+        items = [
+            EventFeedbackItem(
+                **EventFeedbackRead.model_validate(row).model_dump(),
+                user_id=row.user_id,
+                name=users_by_id[row.user_id].name,
+            )
+            for row in feedback_rows
+            if row.user_id in users_by_id
+        ]
+        return EventFeedbackList(items=items, total=total, limit=limit, offset=offset)
+
+    async def check_in_attendee(
+        self,
+        event_id: UUID,
+        payload: RegistrationCheckInRequest,
+        user: UserRead,
+        now: datetime,
+    ) -> RegistrationCheckInResult:
+        await self._events.require_event_access(event_id, user)
+        registration_id = payload.registration_id
+        if payload.pass_code is not None:
+            try:
+                pass_code_id = UUID(payload.pass_code)
+            except ValueError as exc:
+                raise NotFound("Registration not found") from exc
+            if registration_id is not None and registration_id != pass_code_id:
+                raise NotFound("Registration not found")
+            registration_id = pass_code_id
+        if registration_id is None:  # Request schema enforces this.
+            raise Validation("Provide a registration ID or pass code")
+
+        registration = await self._repository.get_registration_by_id(
+            event_id=event_id,
+            registration_id=registration_id,
+            lock=True,
+        )
+        if registration is None or registration.status == RegistrationStatus.CANCELLED:
+            raise NotFound("Registration not found")
+
+        already_checked_in = registration.checked_in_at is not None
+        if not already_checked_in:
+            registration.checked_in_at = now
+            registration.status = RegistrationStatus.ATTENDED
+            await self._session.flush()
+
+        attendee = await self._users.get_user(registration.user_id)
+        return RegistrationCheckInResult(
+            record=RegistrationAttendeeRead(
+                registration_id=registration.id,
+                user_id=registration.user_id,
+                name=attendee.name,
+                email=attendee.email,
+                pass_code=registration.id.hex,
+                status=registration.status,
+                created_at=registration.created_at,
+                checked_in_at=registration.checked_in_at,
+            ),
+            already_checked_in=already_checked_in,
+        )
+
+    async def undo_attendee_check_in(
+        self,
+        event_id: UUID,
+        registration_id: UUID,
+        user: UserRead,
+    ) -> None:
+        await self._events.require_event_access(event_id, user)
+        registration = await self._repository.get_registration_by_id(
+            event_id=event_id,
+            registration_id=registration_id,
+            lock=True,
+        )
+        if registration is None or registration.status == RegistrationStatus.CANCELLED:
+            raise NotFound("Registration not found")
+        if registration.checked_in_at is not None:
+            registration.checked_in_at = None
+            registration.status = RegistrationStatus.CONFIRMED
+            await self._session.flush()
 
     async def list_day_plan(
         self,

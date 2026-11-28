@@ -6,13 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events.enums import EventStatus
-from app.organizers.enums import EventRole
+from app.organizers.enums import EventRole, OrganizerRole
 from app.organizers.models import EventStaff
 from app.participation.enums import RegistrationStatus
 from app.users.models import UserStatus
 from tests.factories import (
     create_event,
     create_event_staff,
+    create_membership,
+    create_organizer,
     create_registration,
     create_user,
 )
@@ -212,3 +214,116 @@ async def test_deleting_an_event_removes_its_staff(
     assert_response(response, 204)
     remaining = await db_session.scalar(select(EventStaff).where(EventStaff.event_id == event.id))
     assert remaining is None
+
+
+async def test_manager_can_assign_manage_and_remove_event_staff(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    clock: FrozenClock,
+) -> None:
+    owner = await create_user(db_session, email="owner@example.com")
+    staff = await create_user(db_session, email="staff@example.com", name="Sam")
+    event = await create_event(db_session, created_by=owner)
+    await sign_in(client, db_session, owner, now=clock.now())
+
+    assigned = await client.post(
+        f"/api/v1/events/{event.id}/staff",
+        json={
+            "email": staff.email,
+            "role": EventRole.STAFF.value,
+            "roleLabel": "Front desk",
+        },
+    )
+
+    assert_response(assigned, 201)
+    assert assigned.headers["location"].endswith(f"/staff/{staff.id}")
+    assert assigned.json()["email"] == staff.email
+    assert assigned.json()["roleLabel"] == "Front desk"
+
+    updated = await client.patch(
+        f"/api/v1/events/{event.id}/staff/{staff.id}",
+        json={"checkedIn": True},
+    )
+
+    assert_response(updated, 200)
+    assert updated.json()["checkedInAt"].replace("Z", "+00:00") == clock.now().isoformat()
+
+    roster = await client.get(f"/api/v1/events/{event.id}/staff")
+
+    assert_response(roster, 200)
+    assert roster.json()["total"] == 1
+    assert roster.json()["checkedInCount"] == 1
+    assert roster.json()["items"][0]["name"] == "Sam"
+
+    removed = await client.delete(f"/api/v1/events/{event.id}/staff/{staff.id}")
+
+    assert_response(removed, 204)
+    roster_after_removal = await client.get(f"/api/v1/events/{event.id}/staff")
+    assert_response(roster_after_removal, 200)
+    assert roster_after_removal.json()["total"] == 0
+
+
+async def test_organizer_member_can_check_in_without_creating_on_checkout(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    clock: FrozenClock,
+) -> None:
+    owner = await create_user(db_session, email="owner@example.com")
+    member = await create_user(db_session, email="member@example.com")
+    organizer = await create_organizer(db_session)
+    event = await create_event(db_session, organizer=organizer, created_by=owner)
+    await create_membership(db_session, organizer, owner, role=OrganizerRole.OWNER)
+    await create_membership(
+        db_session,
+        organizer,
+        member,
+        role=OrganizerRole.MEMBER,
+    )
+    await sign_in(client, db_session, member, now=clock.now())
+
+    checkout_without_record = await client.delete(f"/api/v1/events/{event.id}/staff/me/check-in")
+
+    assert_response(checkout_without_record, 204)
+    empty_roster = await client.get(f"/api/v1/events/{event.id}/staff")
+    assert_response(empty_roster, 200)
+    assert empty_roster.json()["total"] == 0
+
+    checked_in = await client.put(f"/api/v1/events/{event.id}/staff/me/check-in")
+
+    assert_response(checked_in, 200)
+    assert checked_in.json()["userId"] == str(member.id)
+    assert checked_in.json()["roleLabel"] == "Organizer team"
+    assert checked_in.json()["checkedInAt"].replace("Z", "+00:00") == clock.now().isoformat()
+
+    checkout = await client.delete(f"/api/v1/events/{event.id}/staff/me/check-in")
+
+    assert_response(checkout, 204)
+    roster = await client.get(f"/api/v1/events/{event.id}/staff")
+    assert_response(roster, 200)
+    assert roster.json()["checkedInCount"] == 0
+
+
+async def test_assigned_speaker_can_manage_only_their_own_presence(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    clock: FrozenClock,
+) -> None:
+    speaker = await create_user(db_session, email="speaker@example.com")
+    event = await create_event(db_session)
+    await create_event_staff(db_session, event, speaker, role=EventRole.SPEAKER)
+    await sign_in(client, db_session, speaker, now=clock.now())
+
+    checked_in = await client.put(f"/api/v1/events/{event.id}/staff/me/check-in")
+
+    assert_response(checked_in, 200)
+    assert checked_in.json()["userId"] == str(speaker.id)
+    assert checked_in.json()["checkedInAt"].replace("Z", "+00:00") == clock.now().isoformat()
+
+    forbidden_update = await client.patch(
+        f"/api/v1/events/{event.id}/staff/{speaker.id}",
+        json={"checkedIn": False},
+    )
+    assert_response(forbidden_update, 403)
+
+    checkout = await client.delete(f"/api/v1/events/{event.id}/staff/me/check-in")
+    assert_response(checkout, 204)

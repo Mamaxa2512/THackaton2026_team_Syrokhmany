@@ -186,11 +186,23 @@ package "Participation" {
 
   class EventStaff {
     - role: EventRole
+    - roleLabel: str
     - since: datetime
+    - checkedInAt: datetime
+    - fromOrganizerMembership: bool
   }
 
   class AgendaSelection {
     - createdAt: datetime
+  }
+
+  class EventFeedback {
+    - overallRating: int
+    - organizerRating: int
+    - venueRating: VenueRating
+    - sessionRatings: map
+    - comment: text
+    - submittedAt: datetime
   }
 }
 
@@ -497,6 +509,8 @@ EventStaff "*" --> "1" User : user
 
 User "1" --> "*" AgendaSelection : personalPlan
 AgendaSelection "*" --> "1" AgendaItem : item
+EventFeedback "*" --> "1" Event : event
+EventFeedback "*" --> "1" User : attendee
 
 ' ---------- Operations ----------
 

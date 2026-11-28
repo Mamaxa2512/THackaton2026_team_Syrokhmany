@@ -96,3 +96,72 @@ async def test_a_blocked_user_returns_401(
     response = await client.get("/api/v1/users/me", headers=COOKIE)
 
     assert_response(response, 401)
+
+
+async def test_updates_the_current_users_profile(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    user = await create_user(db_session, email="attendee@example.com")
+    await create_auth_session(db_session, user, token=TOKEN)
+
+    response = await client.patch(
+        "/api/v1/users/me",
+        headers=COOKIE,
+        json={
+            "name": "  Alex Example  ",
+            "locale": "SK",
+            "timezone": "Europe/Bratislava",
+            "notificationsEnabled": False,
+        },
+    )
+
+    assert_response(response, 200)
+    assert response.json()["name"] == "Alex Example"
+    assert response.json()["locale"] == "SK"
+    assert response.json()["timezone"] == "Europe/Bratislava"
+    assert response.json()["notificationsEnabled"] is False
+    assert user.name == "Alex Example"
+
+
+async def test_profile_update_rejects_unknown_timezone(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    user = await create_user(db_session, email="attendee@example.com")
+    await create_auth_session(db_session, user, token=TOKEN)
+
+    response = await client.patch(
+        "/api/v1/users/me",
+        headers=COOKIE,
+        json={"timezone": "Mars/Olympus_Mons"},
+    )
+
+    assert_response(response, 422)
+    assert user.timezone == "UTC"
+
+
+async def test_profile_update_cannot_clear_non_nullable_fields(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    user = await create_user(db_session, email="attendee@example.com")
+    await create_auth_session(db_session, user, token=TOKEN)
+
+    response = await client.patch(
+        "/api/v1/users/me",
+        headers=COOKIE,
+        json={"locale": None},
+    )
+
+    assert_response(response, 422)
+    assert user.locale.value == "EN"
+
+
+async def test_profile_update_requires_authentication(client: AsyncClient) -> None:
+    response = await client.patch(
+        "/api/v1/users/me",
+        json={"name": "New name"},
+    )
+
+    assert_response(response, 401)

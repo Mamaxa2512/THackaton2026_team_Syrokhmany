@@ -13,7 +13,7 @@ from app.events.router import router as events_router
 from app.events.venues_router import router as venues_router
 from app.notifications.registration_router import router as registration_router
 from app.organizers.router import router as organizers_router
-from app.participation.router import plan_router
+from app.participation.router import feedback_router, plan_router
 from app.participation.router import registration_router as participation_router
 from app.tasks.router import router as tasks_router
 from app.users.router import router as users_devices_router
@@ -26,6 +26,7 @@ api_router.include_router(users_devices_router, tags=["users"])
 api_router.include_router(plan_router, prefix="/users/me", tags=["participation"])
 api_router.include_router(registration_router, prefix="/events", tags=["registrations"])
 api_router.include_router(participation_router, prefix="/events", tags=["registrations"])
+api_router.include_router(feedback_router, prefix="/events")
 api_router.include_router(events_router, prefix="/events", tags=["events"])
 api_router.include_router(public_event_router, prefix="/events", tags=["events"])
 api_router.include_router(events_manage_router)

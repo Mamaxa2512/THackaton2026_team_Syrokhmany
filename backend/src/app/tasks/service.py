@@ -78,7 +78,12 @@ class TaskService:
             if exc.code == "inactive_user":
                 raise
         try:
-            await self._organizers.require_event_role(event.id, user, LEAD_EVENT_ROLE)
+            await self._organizers.require_event_role(
+                event.id,
+                user,
+                LEAD_EVENT_ROLE,
+                organizer_id=event.organizer.id,
+            )
         except Forbidden as exc:
             if exc.code == "inactive_user":
                 raise
@@ -96,7 +101,12 @@ class TaskService:
             if exc.code == "inactive_user":
                 raise
         try:
-            await self._organizers.require_event_role(event.id, user, READER_EVENT_ROLES)
+            await self._organizers.require_event_role(
+                event.id,
+                user,
+                READER_EVENT_ROLES,
+                organizer_id=event.organizer.id,
+            )
         except Forbidden as exc:
             if exc.code == "inactive_user":
                 raise

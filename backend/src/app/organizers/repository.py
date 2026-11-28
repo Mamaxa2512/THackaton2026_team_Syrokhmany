@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
@@ -14,7 +14,10 @@ class OrganizerRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def add(self, record: Organizer | OrganizerMembership | OrganizerInvitation) -> None:
+    async def add(
+        self,
+        record: Organizer | OrganizerMembership | EventStaff | OrganizerInvitation,
+    ) -> None:
         self._session.add(record)
         await self._session.flush()
 
@@ -34,8 +37,14 @@ class OrganizerRepository:
             .execution_options(populate_existing=True)
         )
 
-    async def get_event_staff(self, event_id: UUID, user_id: UUID) -> EventStaff | None:
-        return await self._session.scalar(
+    async def get_event_staff(
+        self,
+        event_id: UUID,
+        user_id: UUID,
+        *,
+        lock: bool = False,
+    ) -> EventStaff | None:
+        statement = (
             select(EventStaff)
             .where(
                 EventStaff.event_id == event_id,
@@ -43,6 +52,54 @@ class OrganizerRepository:
             )
             .execution_options(populate_existing=True)
         )
+        if lock:
+            statement = statement.with_for_update()
+        return await self._session.scalar(statement)
+
+    async def list_event_staff(
+        self,
+        organizer_id: UUID,
+        event_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[EventStaff], int, int]:
+        active_membership = exists(
+            select(OrganizerMembership.id)
+            .join(Organizer, Organizer.id == OrganizerMembership.organizer_id)
+            .where(
+                OrganizerMembership.organizer_id == organizer_id,
+                OrganizerMembership.user_id == EventStaff.user_id,
+                OrganizerMembership.status == MembershipStatus.ACTIVE,
+                Organizer.id == organizer_id,
+                Organizer.status == OrgStatus.ACTIVE,
+            )
+        )
+        conditions = (
+            EventStaff.event_id == event_id,
+            or_(EventStaff.from_organizer_membership.is_(False), active_membership),
+        )
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventStaff).where(*conditions)
+        )
+        checked_in_count = await self._session.scalar(
+            select(func.count())
+            .select_from(EventStaff)
+            .where(*conditions, EventStaff.checked_in_at.is_not(None))
+        )
+        items = list(
+            await self._session.scalars(
+                select(EventStaff)
+                .where(*conditions)
+                .order_by(EventStaff.since.asc(), EventStaff.id.asc())
+                .limit(limit)
+                .offset(offset)
+            )
+        )
+        return items, total or 0, checked_in_count or 0
+
+    async def delete_event_staff(self, staff: EventStaff) -> None:
+        await self._session.delete(staff)
+        await self._session.flush()
 
     async def owner_count(self, organizer_id: UUID) -> int:
         return int(

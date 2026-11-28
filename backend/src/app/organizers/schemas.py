@@ -52,6 +52,37 @@ class EventStaffRead(CamelModel):
     since: datetime
 
 
+class EventStaffCreate(CamelModel):
+    email: EmailStr
+    role: EventRole = EventRole.STAFF
+    role_label: str | None = Field(default=None, max_length=100)
+
+
+class EventStaffUpdate(CamelModel):
+    checked_in: bool
+    role_label: str | None = Field(default=None, max_length=100)
+
+
+class EventStaffMemberRead(CamelModel):
+    id: UUID
+    event_id: UUID
+    user_id: UUID
+    name: str | None
+    email: EmailStr
+    role: EventRole
+    role_label: str | None
+    since: datetime
+    checked_in_at: datetime | None
+
+
+class EventStaffList(CamelModel):
+    items: list[EventStaffMemberRead]
+    total: int
+    checked_in_count: int
+    limit: int
+    offset: int
+
+
 class InvitationCreate(CamelModel):
     email: EmailStr
     role: OrganizerRole

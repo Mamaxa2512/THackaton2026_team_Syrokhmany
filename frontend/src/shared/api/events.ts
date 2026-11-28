@@ -2,6 +2,7 @@ import type {
   EventDetail,
   EventFeedbackPayload,
   EventFeedbackRecord,
+  EventFeedbackSummary,
   EventStatus,
   EventTeamMember,
   EventType,
@@ -601,9 +602,40 @@ export async function submitEventFeedback(
     return record
   }
 
-  throw new ApiError(
-    501,
-    'EVENT_FEEDBACK_UNAVAILABLE',
-    'Event feedback is not supported by the backend yet.',
+  const resolvedEventId = await resolveEventId(eventId)
+  return apiRequest<EventFeedbackRecord>(
+    `/events/${encodeURIComponent(resolvedEventId)}/feedback/me`,
+    {
+      method: 'PUT',
+      body: payload,
+    },
+  )
+}
+
+export async function getEventFeedbackSummary(
+  eventId: string,
+): Promise<EventFeedbackSummary> {
+  if (USE_MOCK_API) {
+    await mockDelay()
+    const db = readMockDb()
+    const event = db.events.find((item) => item.id === eventId || item.slug === eventId)
+    if (!event) throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    const feedbacks = db.feedbacks.filter((feedback) => feedback.eventId === event.id)
+    const average = (select: (feedback: EventFeedbackRecord) => number) => {
+      if (feedbacks.length === 0) return null
+      return feedbacks.reduce((sum, feedback) => sum + select(feedback), 0) / feedbacks.length
+    }
+    return {
+      eventId: event.id,
+      averageOverallRating: average((feedback) => feedback.overallRating),
+      overallRatingCount: feedbacks.length,
+      averageOrganizerRating: average((feedback) => feedback.organizerRating),
+      organizerRatingCount: feedbacks.length,
+    }
+  }
+
+  const resolvedEventId = await resolveEventId(eventId)
+  return apiRequest<EventFeedbackSummary>(
+    `/events/${encodeURIComponent(resolvedEventId)}/feedback/summary`,
   )
 }

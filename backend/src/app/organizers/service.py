@@ -13,9 +13,12 @@ from app.core.config import Settings
 from app.core.email import EmailMessage, EmailSender
 from app.core.errors import Conflict, Forbidden, NotFound
 from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
-from app.organizers.models import Organizer, OrganizerInvitation, OrganizerMembership
+from app.organizers.models import EventStaff, Organizer, OrganizerInvitation, OrganizerMembership
 from app.organizers.repository import OrganizerRepository
 from app.organizers.schemas import (
+    EventStaffCreate,
+    EventStaffList,
+    EventStaffMemberRead,
     EventStaffRead,
     InvitationCreate,
     InvitationRead,
@@ -73,13 +76,199 @@ class OrganizerService:
         event_id: UUID,
         user: UserRead,
         roles: frozenset[EventRole],
+        *,
+        organizer_id: UUID | None = None,
     ) -> EventStaffRead:
         """Allow access to a single event through an `EventStaff` assignment."""
         self.require_active(user)
         staff = await self._repository.get_event_staff(event_id, user.id)
         if staff is None or staff.role not in roles:
             raise Forbidden("Insufficient event permissions", code="event_access_denied")
+        if staff.from_organizer_membership:
+            if organizer_id is None:
+                raise Forbidden("Insufficient event permissions", code="event_access_denied")
+            await self.require_role(organizer_id, user, ALL_ROLES)
         return EventStaffRead.model_validate(staff)
+
+    async def list_event_staff(
+        self,
+        organizer_id: UUID,
+        event_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> EventStaffList:
+        rows, total, checked_in_count = await self._repository.list_event_staff(
+            organizer_id,
+            event_id,
+            limit,
+            offset,
+        )
+        users = await self._users.list_users([row.user_id for row in rows])
+        users_by_id = {user.id: user for user in users}
+        items = [
+            EventStaffMemberRead(
+                id=row.id,
+                event_id=row.event_id,
+                user_id=row.user_id,
+                name=(users_by_id[row.user_id].name if row.user_id in users_by_id else None),
+                email=users_by_id[row.user_id].email,
+                role=row.role,
+                role_label=row.role_label,
+                since=row.since,
+                checked_in_at=row.checked_in_at,
+            )
+            for row in rows
+            if row.user_id in users_by_id
+        ]
+        return EventStaffList(
+            items=items,
+            total=total,
+            checked_in_count=checked_in_count,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def add_event_staff(
+        self,
+        event_id: UUID,
+        payload: EventStaffCreate,
+        now: datetime,
+    ) -> EventStaffMemberRead:
+        recipient = await self._users.get_invitation_recipient(str(payload.email))
+        existing = await self._repository.get_event_staff(event_id, recipient.id, lock=True)
+        if existing is not None:
+            if not existing.from_organizer_membership:
+                raise Conflict("User is already assigned to this event", code="already_event_staff")
+            existing.from_organizer_membership = False
+            existing.role = payload.role
+            existing.role_label = self._normalize_role_label(payload.role_label)
+            existing.since = now
+            await self._session.flush()
+            return await self._to_event_staff_read(existing)
+
+        staff = EventStaff(
+            event_id=event_id,
+            user_id=recipient.id,
+            role=payload.role,
+            role_label=self._normalize_role_label(payload.role_label),
+            since=now,
+        )
+        try:
+            async with self._session.begin_nested():
+                await self._repository.add(staff)
+        except IntegrityError as exc:
+            raise Conflict(
+                "User is already assigned to this event",
+                code="already_event_staff",
+            ) from exc
+        return await self._to_event_staff_read(staff)
+
+    async def remove_event_staff(self, event_id: UUID, user_id: UUID) -> None:
+        staff = await self._repository.get_event_staff(event_id, user_id, lock=True)
+        if staff is None or staff.from_organizer_membership:
+            raise NotFound("Event staff assignment not found")
+        await self._repository.delete_event_staff(staff)
+
+    async def set_event_staff_presence(
+        self,
+        organizer_id: UUID,
+        event_id: UUID,
+        user_id: UUID,
+        *,
+        checked_in: bool,
+        now: datetime,
+        role_label: str | None = None,
+        update_role_label: bool = False,
+    ) -> EventStaffMemberRead:
+        staff = await self._get_or_create_staff_record(
+            organizer_id,
+            event_id,
+            user_id,
+            now,
+        )
+        staff.checked_in_at = now if checked_in else None
+        if update_role_label:
+            staff.role_label = self._normalize_role_label(role_label)
+        await self._session.flush()
+        return await self._to_event_staff_read(staff)
+
+    async def set_my_event_staff_presence(
+        self,
+        organizer_id: UUID,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        checked_in: bool,
+        now: datetime,
+    ) -> EventStaffMemberRead | None:
+        if not checked_in:
+            existing = await self._repository.get_event_staff(event_id, user.id, lock=True)
+            if existing is None:
+                return None
+        return await self.set_event_staff_presence(
+            organizer_id,
+            event_id,
+            user.id,
+            checked_in=checked_in,
+            now=now,
+        )
+
+    async def _get_or_create_staff_record(
+        self,
+        organizer_id: UUID,
+        event_id: UUID,
+        user_id: UUID,
+        now: datetime,
+    ) -> EventStaff:
+        staff = await self._repository.get_event_staff(event_id, user_id, lock=True)
+        if staff is not None:
+            if staff.from_organizer_membership:
+                member = await self._repository.get_member(organizer_id, user_id)
+                if member is None or member.status != MembershipStatus.ACTIVE:
+                    raise NotFound("Event staff assignment not found")
+            return staff
+
+        member = await self._repository.get_member(organizer_id, user_id)
+        organizer = await self._repository.get_organizer(organizer_id)
+        if (
+            member is None
+            or member.status != MembershipStatus.ACTIVE
+            or organizer is None
+            or organizer.status != OrgStatus.ACTIVE
+        ):
+            raise NotFound("Event staff assignment not found")
+        role = EventRole.LEAD if member.role in MANAGE_ROLES else EventRole.STAFF
+        staff = EventStaff(
+            event_id=event_id,
+            user_id=user_id,
+            role=role,
+            role_label="Organizer team",
+            since=now,
+            from_organizer_membership=True,
+        )
+        await self._repository.add(staff)
+        return staff
+
+    async def _to_event_staff_read(self, staff: EventStaff) -> EventStaffMemberRead:
+        user = await self._users.get_user(staff.user_id)
+        return EventStaffMemberRead(
+            id=staff.id,
+            event_id=staff.event_id,
+            user_id=staff.user_id,
+            name=user.name,
+            email=user.email,
+            role=staff.role,
+            role_label=staff.role_label,
+            since=staff.since,
+            checked_in_at=staff.checked_in_at,
+        )
+
+    @staticmethod
+    def _normalize_role_label(role_label: str | None) -> str | None:
+        if role_label is None:
+            return None
+        normalized = role_label.strip()
+        return normalized or None
 
     async def create_organizer(
         self,
