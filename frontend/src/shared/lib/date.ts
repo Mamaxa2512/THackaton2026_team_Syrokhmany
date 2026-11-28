@@ -8,6 +8,24 @@ export function getUserTimezone(): string {
 }
 
 /**
+ * Returns the short timezone abbreviation for the user's browser timezone (e.g. "CET").
+ */
+export function getShortTimezoneName(
+  timeZone: string = getUserTimezone(),
+  locale = 'en-GB',
+): string {
+  try {
+    const parts = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      timeZoneName: 'short',
+    }).formatToParts(new Date())
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? timeZone
+  } catch {
+    return timeZone
+  }
+}
+
+/**
  * Formats an ISO timestamp in the browser's local timezone.
  */
 export function formatLocalDateTime(isoDate: string, locale?: string): string {
@@ -53,6 +71,123 @@ export function formatDateTimeRange(
   const endTime = formatTimeInTimezone(endIso, timeZone, locale)
 
   return `${datePart}, ${startTime}–${endTime}`
+}
+
+/**
+ * Formats compact event date span, e.g. "28–29 Nov 2026" or "12 Mar 2027".
+ */
+export function formatEventDateSpan(
+  startIso: string,
+  endIso: string,
+  timeZone: string,
+  locale = 'en-GB',
+): string {
+  const start = new Date(startIso)
+  const end = new Date(endIso)
+  const startDay = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    timeZone,
+  }).format(start)
+  const endDay = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    timeZone,
+  }).format(end)
+  const startMonthYear = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    year: 'numeric',
+    timeZone,
+  }).format(start)
+  const endMonthYear = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    year: 'numeric',
+    timeZone,
+  }).format(end)
+
+  if (startMonthYear === endMonthYear) {
+    if (startDay === endDay) return `${startDay} ${startMonthYear}`
+    return `${startDay}–${endDay} ${startMonthYear}`
+  }
+
+  return `${startDay} ${startMonthYear} – ${endDay} ${endMonthYear}`
+}
+
+/**
+ * Formats a day chip label, e.g. "Sat 28 Nov".
+ */
+export function formatDayChip(
+  isoDate: string,
+  timeZone: string,
+  locale = 'en-GB',
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone,
+  }).format(new Date(isoDate))
+}
+
+/**
+ * Returns YYYY-MM-DD key for grouping agenda items by day in the event's timezone.
+ */
+export function getDayKeyInTimezone(isoDate: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone,
+  }).format(new Date(isoDate))
+}
+
+/**
+ * Returns duration between two timestamps in minutes.
+ */
+export function getDurationMinutes(startIso: string, endIso: string): number {
+  return Math.max(
+    1,
+    Math.round(
+      (new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000,
+    ),
+  )
+}
+
+/**
+ * Formats relative date labels like "Today", "Yesterday", "Mon", or "9 Mar".
+ */
+export function formatRelativeLabel(
+  isoDate: string,
+  now: Date = new Date(),
+): string {
+  const target = new Date(isoDate)
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime()
+  const startOfTarget = new Date(
+    target.getFullYear(),
+    target.getMonth(),
+    target.getDate(),
+  ).getTime()
+  const diffDays = Math.round((startOfToday - startOfTarget) / 86400000)
+
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return 'Yesterday'
+  if (diffDays > 1 && diffDays < 7) {
+    return new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(target)
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  }).format(target)
+}
+
+export function formatShortDueDate(isoDate: string | null): string {
+  if (!isoDate) return 'No due date'
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(isoDate))
 }
 
 /**

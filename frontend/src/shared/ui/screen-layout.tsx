@@ -1,0 +1,110 @@
+import { WifiOff } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { cn } from '@/shared/lib/cn'
+import { Header } from '@/shared/ui/header'
+import { TabBar, type TabBarRole } from '@/shared/ui/tab-bar'
+
+export interface ScreenLayoutProps {
+  headerVariant?: 'home' | 'back' | 'none'
+  title?: string
+  onBack?: () => void
+  tabRole?: TabBarRole | null
+  activeTab?: string | null
+  eventSlug?: string
+  bottomAction?: ReactNode
+  children: ReactNode
+  contentClassName?: string
+  noHorizontalPadding?: boolean
+}
+
+export function ScreenLayout({
+  headerVariant = 'back',
+  title,
+  onBack,
+  tabRole = 'global',
+  activeTab = null,
+  eventSlug,
+  bottomAction,
+  children,
+  contentClassName,
+  noHorizontalPadding = false,
+}: ScreenLayoutProps) {
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  )
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true)
+    const handleOffline = () => setIsOnline(false)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <div className="mx-auto w-full max-w-[430px] md:max-w-3xl">
+        {headerVariant !== 'none' && (
+          <Header variant={headerVariant} title={title} onBack={onBack} />
+        )}
+      </div>
+
+      {tabRole && (
+        <TabBar
+          role={tabRole}
+          activeKey={activeTab}
+          eventSlug={eventSlug}
+          placement="top"
+        />
+      )}
+
+      {!isOnline && (
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-1.5 text-xs font-medium text-amber-950"
+        >
+          <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>You are offline — showing cached data.</span>
+        </div>
+      )}
+
+      <main
+        className={cn(
+          'mx-auto flex w-full max-w-[430px] flex-1 flex-col md:max-w-3xl',
+          !noHorizontalPadding && 'px-4',
+          tabRole ? (bottomAction ? 'pb-44 md:pb-12' : 'pb-28 md:pb-12') : 'pb-10',
+          contentClassName,
+        )}
+      >
+        {children}
+
+        {bottomAction && (
+          <div className="mt-auto hidden pt-6 md:block">{bottomAction}</div>
+        )}
+      </main>
+
+      {bottomAction && (
+        <div
+          className={cn(
+            'fixed inset-x-0 z-20 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-4 pb-3 md:hidden',
+            tabRole ? 'bottom-[78px]' : 'bottom-0 pb-safe',
+          )}
+        >
+          <div className="mx-auto max-w-[430px]">{bottomAction}</div>
+        </div>
+      )}
+
+      {tabRole && (
+        <TabBar
+          role={tabRole}
+          activeKey={activeTab}
+          eventSlug={eventSlug}
+          placement="bottom"
+        />
+      )}
+    </div>
+  )
+}
