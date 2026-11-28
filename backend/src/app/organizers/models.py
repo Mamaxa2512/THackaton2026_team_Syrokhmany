@@ -7,9 +7,10 @@ from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstrain
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
 
 role_enum = Enum(OrganizerRole, native_enum=False, create_constraint=True, name="organizer_role")
+event_role_enum = Enum(EventRole, native_enum=False, create_constraint=True, name="event_role")
 
 
 class Organizer(Base):
@@ -40,6 +41,19 @@ class OrganizerMembership(Base):
     status: Mapped[MembershipStatus] = mapped_column(
         Enum(MembershipStatus, native_enum=False, create_constraint=True, name="membership_status")
     )
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EventStaff(Base):
+    """Single-event access for helpers who are not part of the organizer team."""
+
+    __tablename__ = "event_staff"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", name="uq_event_staff_event_user"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    event_id: Mapped[UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[EventRole] = mapped_column(event_role_enum)
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

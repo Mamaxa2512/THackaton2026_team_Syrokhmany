@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.events.enums import EventStatus, EventType, EventVisibility
-from app.events.models import Event, EventPerk, Venue
+from app.events.models import Event, EventPerk, Room, Venue
 
 
 class EventRepository:
@@ -68,6 +68,16 @@ class EventRepository:
             .where(Event.id == event_id)
         )
         return await self._session.scalar(statement)
+
+    async def list_events_by_ids(self, event_ids: Sequence[UUID]) -> Sequence[Event]:
+        if not event_ids:
+            return []
+        statement = (
+            select(Event)
+            .options(selectinload(Event.organizer), selectinload(Event.venue))
+            .where(Event.id.in_(event_ids))
+        )
+        return (await self._session.scalars(statement)).all()
 
     async def list_events_overlapping(
         self,
@@ -135,6 +145,9 @@ class EventRepository:
             statement = statement.with_for_update()
         return await self._session.scalar(statement)
 
+    async def get_room(self, room_id: UUID) -> Room | None:
+        return await self._session.get(Room, room_id)
+
     async def get_team_event(
         self,
         organizer_id: UUID,
@@ -173,6 +186,50 @@ class EventRepository:
 
     async def delete_event(self, event: Event) -> None:
         await self._session.delete(event)
+
+
+class EventPerkRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list_perks(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[EventPerk], int]:
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventPerk).where(EventPerk.event_id == event_id)
+        )
+        perks = (
+            await self._session.scalars(
+                select(EventPerk)
+                .where(EventPerk.event_id == event_id)
+                .order_by(
+                    EventPerk.position.asc(),
+                    EventPerk.created_at.asc(),
+                    EventPerk.id.asc(),
+                )
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return perks, total or 0
+
+    async def get_perk(self, event_id: UUID, perk_id: UUID) -> EventPerk | None:
+        statement = select(EventPerk).where(
+            EventPerk.id == perk_id,
+            EventPerk.event_id == event_id,
+        )
+        return await self._session.scalar(statement)
+
+    async def add_perk(self, perk: EventPerk) -> None:
+        self._session.add(perk)
+        await self._session.flush()
+
+    async def delete_perk(self, perk: EventPerk) -> None:
+        await self._session.delete(perk)
 
 
 class VenueRepository:

@@ -5,7 +5,28 @@ import hmac
 import secrets
 import string
 
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import InvalidHashError, VerificationError
+
 CODE_ALPHABET = string.digits
+
+# NIST SP 800-63B minimum. The upper bound keeps hashing work bounded.
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 128
+
+_PASSWORD_HASHER = PasswordHasher(type=Type.ID)
+
+
+def hash_password(password: str) -> str:
+    """Return an argon2id hash; plaintext passwords are never stored."""
+    return _PASSWORD_HASHER.hash(password)
+
+
+def password_matches(password: str, password_hash: str) -> bool:
+    try:
+        return _PASSWORD_HASHER.verify(password_hash, password)
+    except InvalidHashError, VerificationError:
+        return False
 
 
 def generate_numeric_code(length: int) -> str:

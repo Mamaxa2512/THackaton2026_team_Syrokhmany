@@ -222,6 +222,52 @@ package "Notifications" {
   }
 }
 
+package "Calendars" {
+  class CalendarConnection {
+    - id: UUID
+    - provider: CalendarProvider
+    - providerAccountId: str
+    - externalCalendarId: str
+    - accessTokenEnc: text
+    - refreshTokenEnc: text
+    - expiresAt: datetime
+    - scopes: str[]
+    - status: CalendarConnectionStatus
+    - syncEnabled: bool
+    - lastSyncedAt: datetime
+    - createdAt: datetime
+    - revokedAt: datetime
+  }
+
+  class CalendarEventLink {
+    - id: UUID
+    - externalEventId: str
+    - icalUid: str
+    - etagOrChangeKey: str
+    - syncState: CalendarLinkState
+    - lastSyncedAt: datetime
+  }
+
+  class CalendarSyncJob {
+    - id: UUID
+    - status: CalendarSyncJobStatus
+    - attempts: int
+    - runAfter: datetime
+    - lastError: text
+    - createdAt: datetime
+  }
+
+  class CalendarOAuthState {
+    - id: UUID
+    - provider: CalendarProvider
+    - stateHash: str <<unique>>
+    - codeVerifierEnc: text
+    - expiresAt: datetime
+    - consumedAt: datetime
+    - createdAt: datetime
+  }
+}
+
 package "Enums" {
   enum EventType {
     CONFERENCE
@@ -370,6 +416,31 @@ package "Enums" {
     EMAIL
   }
 
+  enum CalendarProvider {
+    GOOGLE
+    MICROSOFT
+  }
+
+  enum CalendarConnectionStatus {
+    ACTIVE
+    REAUTH_REQUIRED
+    REVOKED
+    ERROR
+  }
+
+  enum CalendarLinkState {
+    SYNCED
+    MISSING_EXTERNALLY
+    ERROR
+  }
+
+  enum CalendarSyncJobStatus {
+    PENDING
+    RUNNING
+    DONE
+    FAILED
+  }
+
   enum Language {
     EN
     SK
@@ -441,6 +512,14 @@ ScheduledNotification "*" --> "0..1" Event : event
 ScheduledNotification "*" --> "0..1" AgendaItem : agendaItem
 ScheduledNotification "*" --> "0..1" Task : task
 
+' ---------- Calendars ----------
+
+User "1" --> "*" CalendarConnection : calendars
+CalendarConnection "1" *-- "*" CalendarEventLink : links
+CalendarEventLink "*" --> "1" AgendaItem : item
+CalendarConnection "1" *-- "*" CalendarSyncJob : jobs
+User "1" --> "*" CalendarOAuthState : oauthStates
+
 legend bottom
   **MVP core:** Identity & Access, Organizers, Event Catalog,
   Schedule, Participation, Operations, Notifications
@@ -458,6 +537,9 @@ legend bottom
   and needs an installed PWA; per-slot push, one PLAN_DIGEST per event
   day, changes/cancellations go out immediately; .ics attached to emails
   **PWA:** installable + Web Push; no offline cache
+  **Calendars:** one-way sync app → a dedicated external calendar;
+  tokens encrypted at rest; external deletion is respected and never
+  recreated automatically; calendar reminders stay off
   **Derived:** event phase (upcoming / live / ended) is computed
   from startAt / endAt, not stored
   **dedupeKey** keeps retries idempotent, e.g.
@@ -470,7 +552,10 @@ legend bottom
   UNIQUE(organizerMembership.organizer, user) ·
   UNIQUE(eventStaff.event, user) ·
   UNIQUE(registration.event, user) ·
-  UNIQUE(agendaSelection.user, agendaItem)
+  UNIQUE(agendaSelection.user, agendaItem) ·
+  UNIQUE(calendarConnection.user, provider, providerAccountId) ·
+  UNIQUE(calendarEventLink.connection, agendaItem) ·
+  UNIQUE(calendarOAuthState.stateHash)
 endlegend
 
 @enduml

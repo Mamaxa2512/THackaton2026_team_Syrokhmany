@@ -16,7 +16,13 @@ from app.participation.calendar import build_plan_calendar as build_calendar
 from app.participation.enums import RegistrationStatus
 from app.participation.models import EventRegistration
 from app.participation.repository import ParticipationRepository
-from app.participation.schemas import RegistrationRead
+from app.participation.schemas import (
+    MyRegistrationList,
+    MyRegistrationRead,
+    RegistrationAttendeeList,
+    RegistrationAttendeeRead,
+    RegistrationRead,
+)
 from app.users.models import UserStatus
 from app.users.schemas import UserRead
 from app.users.service import UserService
@@ -138,6 +144,79 @@ class ParticipationService:
         user_ids = await self._repository.list_registered_user_ids(event_id)
         return await self._users.list_notifiable_users(user_ids)
 
+    async def list_my_registrations(
+        self,
+        user_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> MyRegistrationList:
+        """List the user's registrations, newest first, with their events."""
+        registrations, total = await self._repository.list_user_registrations(
+            user_id,
+            limit=limit,
+            offset=offset,
+        )
+        events = await self._events.list_event_summaries(
+            [registration.event_id for registration in registrations]
+        )
+        items: list[MyRegistrationRead] = []
+        for registration in registrations:
+            event = events.get(registration.event_id)
+            if event is None:  # pragma: no cover - deleting an event cascades
+                continue
+            items.append(
+                MyRegistrationRead(
+                    **self._to_read(registration).model_dump(),
+                    event=event,
+                )
+            )
+        return MyRegistrationList(
+            items=items,
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_event_attendees(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> RegistrationAttendeeList:
+        """List attendees of one event; the caller has already checked access."""
+        registrations, total = await self._repository.list_event_registrations(
+            event_id,
+            limit=limit,
+            offset=offset,
+        )
+        users = await self._users.list_users(
+            [registration.user_id for registration in registrations]
+        )
+        by_id = {user.id: user for user in users}
+        items: list[RegistrationAttendeeRead] = []
+        for registration in registrations:
+            user = by_id.get(registration.user_id)
+            if user is None:  # pragma: no cover - deleting a user cascades
+                continue
+            items.append(
+                RegistrationAttendeeRead(
+                    registration_id=registration.id,
+                    user_id=registration.user_id,
+                    name=user.name,
+                    status=registration.status,
+                    created_at=registration.created_at,
+                    checked_in_at=registration.checked_in_at,
+                )
+            )
+        return RegistrationAttendeeList(
+            items=items,
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
     async def list_day_plan(
         self,
         *,
@@ -166,6 +245,11 @@ class ParticipationService:
             event_id=event_id,
             item_ids=item_ids,
         )
+
+    async def list_plan_items(self, user_id: UUID) -> list[AgendaItemRead]:
+        """Return every selected slot across events, for calendar sync."""
+        item_ids = await self._repository.list_selected_agenda_item_ids(user_id)
+        return await self._agenda.list_items_by_ids(item_ids)
 
     async def build_plan_calendar(
         self,

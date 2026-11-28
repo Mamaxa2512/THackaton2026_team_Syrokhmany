@@ -3,9 +3,22 @@
 from datetime import datetime
 from uuid import UUID
 
+from pydantic import Field
+
 from app.core.enums import Language
 from app.core.schemas import CamelModel
+from app.core.security import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 from app.users.models import GlobalRole, UserStatus
+
+
+class PasswordUpdate(CamelModel):
+    """Set a first password or change an existing one."""
+
+    current_password: str | None = Field(default=None, max_length=PASSWORD_MAX_LENGTH)
+    new_password: str = Field(
+        min_length=PASSWORD_MIN_LENGTH,
+        max_length=PASSWORD_MAX_LENGTH,
+    )
 
 
 class UserRead(CamelModel):

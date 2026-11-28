@@ -47,3 +47,36 @@ It creates one `PLAN_DIGEST` per attendee, event and event-local day, deduped by
 `{userId}:{eventId}:PLAN_DIGEST:{day}`, and sends only the slots selected for
 that day. `--now` accepts an ISO timestamp for deterministic runs. SMTP uses
 `SMTP_HOST`, `SMTP_PORT` and `SMTP_FROM` (Mailpit by default in local development).
+
+# Direct calendar integration
+
+Set the provider credentials from `.env.example` to enable a provider. A provider
+without credentials is reported as unavailable; the other provider keeps working.
+
+- `POST /users/me/calendar-connections` `{provider}` returns an authorization URL.
+- `GET /users/me/calendar-connections` returns account, status and last sync time.
+- `PATCH /users/me/calendar-connections/{id}` `{syncEnabled}` pauses or resumes sync.
+- `DELETE /users/me/calendar-connections/{id}` revokes the token and stops sync.
+  Add `?deleteCalendar=true` to also delete the app-created calendar.
+- `GET /calendar-connections/callback/{provider}` completes the OAuth flow and
+  redirects to `${APP_URL}/profile?calendar=connected|error`.
+- `POST /users/me/calendar-syncs` `{connectionId}` queues an on-demand reconcile.
+
+Access and refresh tokens are encrypted with `CALENDAR_TOKEN_ENCRYPTION_KEY`
+(Fernet). Outside `APP_ENV=local` the key is required; locally an empty key is
+derived from `SESSION_SECRET`. Sync is one-way into a dedicated calendar named
+`Event Experience — My Plan`; the primary calendar is never written.
+
+Run the reconcile worker from cron every 15 minutes:
+
+```bash
+cd backend/src && uv run python -m app.calendars --reconcile
+```
+
+A job is claimed with `FOR UPDATE SKIP LOCKED`. Retryable provider errors use
+exponential backoff, invalid grants move the connection to `REAUTH_REQUIRED`, and
+an event deleted in the external calendar is marked `MISSING_EXTERNALLY` and is
+never recreated automatically. Google revokes the OAuth grant on disconnect;
+Microsoft Graph has no per-token revoke endpoint, so its tokens are cleared
+locally and the user can also remove the app in their Microsoft account.
+

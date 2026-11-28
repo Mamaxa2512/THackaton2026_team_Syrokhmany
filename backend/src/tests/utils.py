@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from httpx import AsyncClient, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +21,8 @@ async def sign_in(
     user: User,
     *,
     token: str = DEFAULT_SESSION_TOKEN,
+    now: datetime | None = None,
 ) -> None:
     """Create a cookie session directly; the sign-in flow is tested separately."""
-    await create_auth_session(session, user, token=token)
+    await create_auth_session(session, user, token=token, now=now)
     client.cookies.set(SESSION_COOKIE_NAME, token)

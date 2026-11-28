@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // New sessions start in the orchestrator; it delegates to the specialist
+  // subagents defined in .opencode/agents/.
+  "default_agent": "lead",
+}

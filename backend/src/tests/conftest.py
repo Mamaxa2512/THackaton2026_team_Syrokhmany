@@ -29,7 +29,12 @@ os.environ.setdefault("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
 TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("SESSION_SECRET", "test-only-secret")
+os.environ.setdefault(
+    "CALENDAR_TOKEN_ENCRYPTION_KEY",
+    "eSRpcbLQXWfvVQJwW9UCv-aM6Q0DJh91KVjcivqdwzI=",
+)
 
+from app.calendars.providers import CalendarProviders  # noqa: E402
 from app.core.clock import Clock, SystemClock  # noqa: E402
 from app.db.session import get_engine, get_session  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -142,15 +147,27 @@ def web_push_sender() -> FakeWebPushSender:
     return FakeWebPushSender()
 
 
+@pytest.fixture
+def calendar_providers() -> CalendarProviders | None:
+    """Tests that exercise calendar endpoints override this with fakes."""
+    return None
+
+
 @pytest_asyncio.fixture
 async def client(
     db_session: AsyncSession,
     clock: Clock,
     email_sender: FakeEmailSender,
     web_push_sender: FakeWebPushSender,
+    calendar_providers: CalendarProviders | None,
 ) -> AsyncIterator[AsyncClient]:
     """HTTP client that uses the test session inside the application."""
-    app = create_app(clock=clock, email_sender=email_sender, web_push_sender=web_push_sender)
+    app = create_app(
+        clock=clock,
+        email_sender=email_sender,
+        web_push_sender=web_push_sender,
+        calendar_providers=calendar_providers,
+    )
 
     async def override_get_session() -> AsyncIterator[AsyncSession]:
         yield db_session

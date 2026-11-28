@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
 from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
 from app.auth.models import AuthSession, AuthToken, AuthTokenPurpose
+from app.calendars.enums import CalendarConnectionStatus, CalendarProviderName
+from app.calendars.models import CalendarConnection
 from app.core.enums import Language
 from app.core.security import hash_code, hash_session_token
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
@@ -17,10 +19,12 @@ from app.notifications.enums import (
     NotificationType,
 )
 from app.notifications.models import ScheduledNotification
-from app.organizers.enums import MembershipStatus, OrganizerRole
-from app.organizers.models import Organizer, OrganizerMembership
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole
+from app.organizers.models import EventStaff, Organizer, OrganizerMembership
 from app.participation.enums import RegistrationStatus
 from app.participation.models import AgendaSelection, EventRegistration
+from app.tasks.enums import TaskPriority, TaskStatus
+from app.tasks.models import Task
 from app.users.models import PushSubscription, User, UserStatus
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
@@ -90,6 +94,24 @@ async def create_membership(
         user_id=user.id,
         role=role,
         status=status,
+        since=since or datetime.now(UTC),
+    )
+
+
+async def create_event_staff(
+    session: AsyncSession,
+    event: Event,
+    user: User,
+    *,
+    role: EventRole = EventRole.STAFF,
+    since: datetime | None = None,
+) -> EventStaff:
+    return await create(
+        session,
+        EventStaff,
+        event_id=event.id,
+        user_id=user.id,
+        role=role,
         since=since or datetime.now(UTC),
     )
 
@@ -339,6 +361,36 @@ async def create_agenda_selection(
     return await create(session, AgendaSelection, **values)
 
 
+async def create_task(
+    session: AsyncSession,
+    event: Event,
+    *,
+    created_by: User | None = None,
+    assignee: User | None = None,
+    agenda_item: AgendaItem | None = None,
+    **overrides: Any,
+) -> Task:
+    if created_by is None:
+        created_by = await create_user(
+            session,
+            email=f"task-creator-{uuid4().hex[:8]}@example.com",
+        )
+    values: dict[str, Any] = {
+        "event_id": event.id,
+        "title": "Test task",
+        "description": None,
+        "status": TaskStatus.TODO,
+        "priority": TaskPriority.NORMAL,
+        "due_at": None,
+        "assignee_id": assignee.id if assignee is not None else None,
+        "created_by_id": created_by.id,
+        "agenda_item_id": agenda_item.id if agenda_item is not None else None,
+        "created_at": datetime(2026, 1, 1, 12, tzinfo=UTC),
+    }
+    values.update(overrides)
+    return await create(session, Task, **values)
+
+
 async def create_scheduled_notification(
     session: AsyncSession,
     *,
@@ -357,3 +409,23 @@ async def create_scheduled_notification(
     }
     values.update(overrides)
     return await create(session, ScheduledNotification, **values)
+
+
+async def create_calendar_connection(
+    session: AsyncSession,
+    user: User,
+    *,
+    provider: CalendarProviderName = CalendarProviderName.GOOGLE,
+    provider_account_id: str = "attendee@example.com",
+    **overrides: Any,
+) -> CalendarConnection:
+    values: dict[str, Any] = {
+        "user_id": user.id,
+        "provider": provider,
+        "provider_account_id": provider_account_id,
+        "status": CalendarConnectionStatus.ACTIVE,
+        "sync_enabled": True,
+        "scopes": [],
+    }
+    values.update(overrides)
+    return await create(session, CalendarConnection, **values)

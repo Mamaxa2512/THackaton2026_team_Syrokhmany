@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.auth.constants import SESSION_COOKIE_NAME
 from app.auth.dependencies import AuthServiceDep, CurrentUserDep
 from app.auth.schemas import (
+    PasswordResetCreate,
     SessionCreate,
     SessionRead,
     VerificationCodeCreate,
@@ -18,7 +19,8 @@ from app.core.dependencies import (
     RateLimiterDep,
     SettingsDep,
 )
-from app.users.schemas import UserRead
+from app.users.dependencies import UserServiceDep
+from app.users.schemas import PasswordUpdate, UserRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 me_router = APIRouter(prefix="/users", tags=["users"])
@@ -50,6 +52,56 @@ async def create_verification_code(
 
 
 @router.post(
+    "/password-reset-codes",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=VerificationCodeRead,
+)
+async def create_password_reset_code(
+    payload: VerificationCodeCreate,
+    request: Request,
+    auth_service: AuthServiceDep,
+    clock: ClockDep,
+    sender: EmailSenderDep,
+    limiter: RateLimiterDep,
+    settings: SettingsDep,
+) -> VerificationCodeRead:
+    expires_at = await auth_service.request_password_reset_code(
+        email=str(payload.email),
+        ip=request.client.host if request.client else None,
+        clock=clock,
+        sender=sender,
+        limiter=limiter,
+        settings=settings,
+    )
+    return VerificationCodeRead(expires_at=expires_at)
+
+
+@router.post("/password-resets", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    payload: PasswordResetCreate,
+    response: Response,
+    auth_service: AuthServiceDep,
+    clock: ClockDep,
+    settings: SettingsDep,
+) -> None:
+    await auth_service.reset_password(
+        email=str(payload.email),
+        code=payload.code,
+        new_password=payload.new_password,
+        now=clock.now(),
+        settings=settings,
+    )
+    # Every session is revoked, so the caller's cookie is no longer valid.
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+@router.post(
     "/sessions",
     status_code=status.HTTP_201_CREATED,
     response_model=SessionRead,
@@ -66,6 +118,7 @@ async def create_session(
     result = await auth_service.create_session(
         email=str(payload.email),
         code=payload.code,
+        password=payload.password,
         clock=clock,
         limiter=limiter,
         settings=settings,
@@ -136,3 +189,16 @@ async def delete_all_sessions(
 @me_router.get("/me", response_model=UserRead)
 async def read_current_user(user: CurrentUserDep) -> UserRead:
     return user
+
+
+@me_router.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+async def update_password(
+    payload: PasswordUpdate,
+    user: CurrentUserDep,
+    users: UserServiceDep,
+) -> None:
+    await users.change_password(
+        user.id,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+    )

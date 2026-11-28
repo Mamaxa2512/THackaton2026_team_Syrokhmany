@@ -141,6 +141,51 @@ class EventPerkRead(CamelModel):
     is_active: bool
 
 
+class EventPerkCreate(CamelModel):
+    category: PerkCategory
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    description: str | None = Field(default=None, max_length=10000)
+    image_url: str | None = Field(default=None, max_length=500)
+    sizes: list[str] | None = None
+    note: str | None = Field(default=None, max_length=500)
+    location_note: str | None = Field(default=None, max_length=500)
+    available_from: AwareDatetime | None = None
+    available_until: AwareDatetime | None = None
+    position: int = Field(default=0, ge=0)
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_availability_window(self) -> Self:
+        if (
+            self.available_from is not None
+            and self.available_until is not None
+            and self.available_until <= self.available_from
+        ):
+            raise ValueError("availableUntil must be after availableFrom")
+        return self
+
+
+class EventPerkUpdate(CamelModel):
+    category: PerkCategory | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200, pattern=r"\S")
+    description: str | None = Field(default=None, max_length=10000)
+    image_url: str | None = Field(default=None, max_length=500)
+    sizes: list[str] | None = None
+    note: str | None = Field(default=None, max_length=500)
+    location_note: str | None = Field(default=None, max_length=500)
+    available_from: AwareDatetime | None = None
+    available_until: AwareDatetime | None = None
+    position: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None
+
+
+class EventPerkList(CamelModel):
+    items: list[EventPerkRead]
+    total: int
+    limit: int
+    offset: int
+
+
 class PublicEvent(EventSummary):
     """An event with everything the public event page can show."""
 
