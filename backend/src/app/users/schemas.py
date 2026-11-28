@@ -32,6 +32,11 @@ class UserRead(CamelModel):
     notifications_enabled: bool
     email_verified_at: datetime | None
 
+    @property
+    def can_receive_notifications(self) -> bool:
+        """Whether scheduled notifications may target this user at all."""
+        return self.status == UserStatus.ACTIVE and self.notifications_enabled
+
 
 class PushKeys(CamelModel):
     p256dh: str

@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,3 +70,117 @@ class NotificationRepository:
             )
         )
         return (await self._session.scalars(statement)).all()
+
+    async def upsert_notification(
+        self,
+        *,
+        user_id: UUID,
+        event_id: UUID | None,
+        agenda_item_id: UUID | None,
+        type_: NotificationType,
+        dedupe_key: str,
+        params: dict[str, Any],
+        send_at: datetime,
+        channel: DeliveryChannel,
+        reset_sent: bool,
+    ) -> None:
+        """Insert the row, or refresh it unless it was already sent."""
+        statement = pg_insert(ScheduledNotification).values(
+            user_id=user_id,
+            event_id=event_id,
+            agenda_item_id=agenda_item_id,
+            type=type_,
+            dedupe_key=dedupe_key,
+            params=params,
+            send_at=send_at,
+            status=NotificationStatus.SCHEDULED,
+            channel=channel,
+        )
+        update_values: dict[str, Any] = {
+            "status": NotificationStatus.SCHEDULED,
+            "send_at": statement.excluded.send_at,
+            "params": statement.excluded.params,
+            "channel": statement.excluded.channel,
+            "event_id": statement.excluded.event_id,
+            "agenda_item_id": statement.excluded.agenda_item_id,
+            "error": None,
+            "sent_at": None,
+        }
+        if reset_sent:
+            statement = statement.on_conflict_do_update(
+                index_elements=[ScheduledNotification.dedupe_key],
+                set_=update_values,
+            )
+        else:
+            statement = statement.on_conflict_do_update(
+                index_elements=[ScheduledNotification.dedupe_key],
+                set_=update_values,
+                where=(ScheduledNotification.status != NotificationStatus.SENT),
+            )
+        await self._session.execute(statement)
+
+    async def list_tracked_reminders(self) -> Sequence[ScheduledNotification]:
+        """Return live slot reminders, newest state from the database."""
+        statement = (
+            select(ScheduledNotification)
+            .where(
+                ScheduledNotification.type == NotificationType.SLOT_REMINDER,
+                ScheduledNotification.status != NotificationStatus.CANCELLED,
+            )
+            .order_by(
+                ScheduledNotification.user_id.asc(),
+                ScheduledNotification.agenda_item_id.asc(),
+                ScheduledNotification.id.asc(),
+            )
+            .execution_options(populate_existing=True)
+        )
+        return (await self._session.scalars(statement)).all()
+
+    async def lock_due(
+        self,
+        *,
+        now: datetime,
+        limit: int,
+        types: Sequence[NotificationType],
+    ) -> Sequence[ScheduledNotification]:
+        """Claim due rows; skipped rows stay available to another worker."""
+        statement = (
+            select(ScheduledNotification)
+            .where(
+                ScheduledNotification.status == NotificationStatus.SCHEDULED,
+                ScheduledNotification.send_at <= now,
+                ScheduledNotification.type.in_(types),
+            )
+            .order_by(
+                ScheduledNotification.send_at.asc(),
+                ScheduledNotification.id.asc(),
+            )
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        return (await self._session.scalars(statement)).all()
+
+    async def mark_failed(self, notification_id: UUID, *, error: str) -> None:
+        """Mark a claimed row failed; it is never retried."""
+        await self._session.execute(
+            update(ScheduledNotification)
+            .where(
+                ScheduledNotification.id == notification_id,
+                ScheduledNotification.status == NotificationStatus.SENT,
+            )
+            .values(
+                status=NotificationStatus.FAILED,
+                error=error,
+            )
+        )
+
+    async def set_channel(self, notification_id: UUID, channel: DeliveryChannel) -> None:
+        await self._session.execute(
+            update(ScheduledNotification)
+            .where(
+                ScheduledNotification.id == notification_id,
+                ScheduledNotification.status == NotificationStatus.SENT,
+            )
+            .values(channel=channel)
+        )

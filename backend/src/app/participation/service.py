@@ -263,6 +263,21 @@ class ParticipationService:
         item_ids = await self._repository.list_selected_agenda_item_ids(user_id)
         return await self._agenda.list_items_by_ids(item_ids)
 
+    async def list_plan_selection_pairs(self) -> list[tuple[UUID, UUID]]:
+        """Return every plan selection as a (user_id, agenda_item_id) pair."""
+        return list(await self._repository.list_plan_selection_pairs())
+
+    async def list_active_registration_pairs(self) -> set[tuple[UUID, UUID]]:
+        """Return active (user_id, event_id) pairs for notification eligibility."""
+        return set(await self._repository.list_active_registration_pairs())
+
+    async def has_selection(self, *, user_id: UUID, agenda_item_id: UUID) -> bool:
+        selection = await self._repository.get_selection(
+            user_id=user_id,
+            agenda_item_id=agenda_item_id,
+        )
+        return selection is not None
+
     async def build_plan_calendar(
         self,
         *,

@@ -106,6 +106,26 @@ class ParticipationRepository:
         ).all()
         return registrations, total or 0
 
+    async def list_active_registration_pairs(self) -> Sequence[tuple[UUID, UUID]]:
+        """Return every (user_id, event_id) pair that may receive plan mail."""
+        statement = (
+            select(EventRegistration.user_id, EventRegistration.event_id)
+            .where(
+                EventRegistration.status.in_(
+                    [
+                        RegistrationStatus.CONFIRMED,
+                        RegistrationStatus.ATTENDED,
+                    ]
+                )
+            )
+            .order_by(
+                EventRegistration.user_id.asc(),
+                EventRegistration.event_id.asc(),
+            )
+        )
+        rows = (await self._session.execute(statement)).all()
+        return [(row.user_id, row.event_id) for row in rows]
+
     async def list_registered_user_ids(
         self,
         event_id: UUID,
@@ -128,6 +148,15 @@ class ParticipationRepository:
                 )
             )
         ).all()
+
+    async def list_plan_selection_pairs(self) -> Sequence[tuple[UUID, UUID]]:
+        """Return every (user_id, agenda_item_id) plan pair in a stable order."""
+        statement = select(AgendaSelection.user_id, AgendaSelection.agenda_item_id).order_by(
+            AgendaSelection.user_id.asc(),
+            AgendaSelection.agenda_item_id.asc(),
+        )
+        rows = (await self._session.execute(statement)).all()
+        return [(row.user_id, row.agenda_item_id) for row in rows]
 
     async def list_selected_agenda_item_ids(
         self,

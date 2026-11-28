@@ -4,11 +4,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from html import escape
+from typing import Self
 from zoneinfo import ZoneInfo
 
+from app.agenda.schemas import AgendaItemRead
 from app.core.enums import Language
 from app.core.i18n import format_date, normalize_locale, resolve_timezone
 from app.events.schemas import EventSummary
+from app.users.schemas import UserRead
 
 
 @dataclass(frozen=True)
@@ -19,6 +22,16 @@ class EmailRecipient:
     name: str | None
     locale: Language
     timezone: str
+
+    @classmethod
+    def from_user(cls, user: UserRead) -> Self:
+        """Map the user fields a template needs, without leaking the ORM model."""
+        return cls(
+            email=user.email,
+            name=user.name,
+            locale=user.locale,
+            timezone=user.timezone,
+        )
 
 
 @dataclass(frozen=True)
@@ -51,6 +64,14 @@ _STRINGS: dict[Language, dict[str, str]] = {
         "digest_times": "Times are shown in {timezone}.",
         "digest_attached": "The .ics file with your selected slots is attached.",
         "digest_no_slots": "You have no selected slots for this day.",
+        "reminder_subject": "Reminder: {title}",
+        "reminder_intro": "{title} starts at {time}.",
+        "change_subject": "Schedule change: {title}",
+        "change_intro": "{title} was updated. New details:",
+        "push_reminder_title": "Reminder: {title}",
+        "push_reminder_body": "{title} starts at {time}.",
+        "push_change_title": "Schedule change: {title}",
+        "push_change_body": "Updated: {range}",
         "footer": "Digital Event Experience",
     },
     Language.SK: {
@@ -66,6 +87,14 @@ _STRINGS: dict[Language, dict[str, str]] = {
         "digest_times": "Časy sú zobrazené v pásme {timezone}.",
         "digest_attached": "Súbor .ics s vybranými blokmi je v prílohe.",
         "digest_no_slots": "Na tento deň nemáte vybrané žiadne bloky.",
+        "reminder_subject": "Pripomienka: {title}",
+        "reminder_intro": "{title} sa začína o {time}.",
+        "change_subject": "Zmena programu: {title}",
+        "change_intro": "{title} bol aktualizovaný. Nové detaily:",
+        "push_reminder_title": "Pripomienka: {title}",
+        "push_reminder_body": "{title} sa začína o {time}.",
+        "push_change_title": "Zmena programu: {title}",
+        "push_change_body": "Aktualizované: {range}",
         "footer": "Digital Event Experience",
     },
     Language.RU: {
@@ -81,6 +110,14 @@ _STRINGS: dict[Language, dict[str, str]] = {
         "digest_times": "Время указано в часовом поясе {timezone}.",
         "digest_attached": "Файл .ics с выбранными слотами приложен.",
         "digest_no_slots": "На этот день у вас нет выбранных слотов.",
+        "reminder_subject": "Напоминание: {title}",
+        "reminder_intro": "{title} начинается в {time}.",
+        "change_subject": "Изменение программы: {title}",
+        "change_intro": "{title} обновлён. Новые детали:",
+        "push_reminder_title": "Напоминание: {title}",
+        "push_reminder_body": "{title} начинается в {time}.",
+        "push_change_title": "Изменение программы: {title}",
+        "push_change_body": "Обновлено: {range}",
         "footer": "Digital Event Experience",
     },
 }
@@ -190,6 +227,156 @@ def render_registration_confirmation(
         footer=_t(locale, "footer"),
     )
     return EmailContent(subject=subject, text_body="\n".join(lines), html_body=html_body)
+
+
+def _item_slot(item: AgendaItemRead) -> DigestSlot:
+    return DigestSlot(
+        title=item.title,
+        start_at=item.time_slot.start_at,
+        end_at=item.time_slot.end_at,
+        room=item.room.name if item.room is not None else None,
+        track=item.track.name if item.track is not None else None,
+    )
+
+
+def _render_zone(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    item: AgendaItemRead,
+) -> ZoneInfo:
+    return resolve_timezone(recipient.timezone or item.time_slot.timezone or event.timezone)
+
+
+def _when_label(label: str, event: EventSummary, item: AgendaItemRead) -> str:
+    """Render a time in the recipient's zone with the event zone as context."""
+    details = _slot_details(_item_slot(item))
+    when = f"{label} ({event.timezone})"
+    return f"{when} — {details}" if details else when
+
+
+def _render_slot_email(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    item: AgendaItemRead,
+    *,
+    app_url: str,
+    subject_key: str,
+    intro_key: str,
+    label: str,
+    intro_values: dict[str, str],
+) -> EmailContent:
+    locale = normalize_locale(recipient.locale)
+    name = _display_name(recipient)
+    url = _event_url(app_url, event.slug)
+    subject = _t(locale, subject_key).format(**intro_values, title=item.title)
+    intro = _t(locale, intro_key).format(**intro_values, title=item.title)
+    when = _when_label(label, event, item)
+    when_label = _t(locale, "when")
+    open_event = _t(locale, "open_event")
+
+    lines = [
+        _t(locale, "greeting").format(name=name),
+        "",
+        intro,
+        f"{when_label}: {when}",
+        "",
+        f"{open_event}: {url}",
+    ]
+    html_body = _document_html(
+        title=item.title,
+        body=_paragraphs_html(
+            [
+                escape(_t(locale, "greeting").format(name=name)),
+                escape(intro),
+                f"{escape(when_label)}: {escape(when)}",
+                f'<a href="{escape(url, quote=True)}">{escape(open_event)}</a>',
+            ]
+        ),
+        footer=_t(locale, "footer"),
+    )
+    return EmailContent(subject=subject, text_body="\n".join(lines), html_body=html_body)
+
+
+def render_slot_reminder(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    item: AgendaItemRead,
+    *,
+    app_url: str,
+) -> EmailContent:
+    """Render the reminder for one selected slot in the recipient's locale."""
+    timezone = _render_zone(recipient, event, item)
+    time_label = format_time(item.time_slot.start_at, timezone)
+    return _render_slot_email(
+        recipient,
+        event,
+        item,
+        app_url=app_url,
+        subject_key="reminder_subject",
+        intro_key="reminder_intro",
+        label=time_label,
+        intro_values={"time": time_label},
+    )
+
+
+def render_schedule_change(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    item: AgendaItemRead,
+    *,
+    app_url: str,
+) -> EmailContent:
+    """Render the change notice for one selected slot."""
+    timezone = _render_zone(recipient, event, item)
+    range_label = format_range(
+        item.time_slot.start_at,
+        item.time_slot.end_at,
+        timezone,
+    )
+    return _render_slot_email(
+        recipient,
+        event,
+        item,
+        app_url=app_url,
+        subject_key="change_subject",
+        intro_key="change_intro",
+        label=range_label,
+        intro_values={"range": range_label},
+    )
+
+
+def render_slot_reminder_push(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    item: AgendaItemRead,
+) -> tuple[str, str]:
+    """Return the short push title and body for a slot reminder."""
+    locale = normalize_locale(recipient.locale)
+    timezone = _render_zone(recipient, event, item)
+    time_label = format_time(item.time_slot.start_at, timezone)
+    return (
+        _t(locale, "push_reminder_title").format(title=item.title),
+        _t(locale, "push_reminder_body").format(title=item.title, time=time_label),
+    )
+
+
+def render_schedule_change_push(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    item: AgendaItemRead,
+) -> tuple[str, str]:
+    """Return the short push title and body for a schedule change."""
+    locale = normalize_locale(recipient.locale)
+    timezone = _render_zone(recipient, event, item)
+    range_label = format_range(
+        item.time_slot.start_at,
+        item.time_slot.end_at,
+        timezone,
+    )
+    return (
+        _t(locale, "push_change_title").format(title=item.title),
+        _t(locale, "push_change_body").format(title=item.title, range=range_label),
+    )
 
 
 def render_day_digest(
