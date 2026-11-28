@@ -91,3 +91,7 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Local PostgreSQL dev cluster data / logs (host-installed pg from db/scripts)
+.pgdata/
+.pglog/
