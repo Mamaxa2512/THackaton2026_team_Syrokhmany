@@ -3,6 +3,7 @@
 import asyncio
 import secrets
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -21,6 +22,16 @@ PUSH_KEY_MAX_LENGTH = 128
 # A real argon2id hash so an unknown email, a password-less user and a wrong
 # password all pay the same verification cost. It protects no secret.
 _DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
+
+
+@dataclass(frozen=True)
+class PushTarget:
+    """The fields a Web Push transport needs from one subscription."""
+
+    id: UUID
+    endpoint: str
+    p256dh: str
+    auth: str
 
 
 class UserService:
@@ -133,9 +144,11 @@ class UserService:
         result: list[UserRead] = []
         for user_id in user_ids:
             user = by_id.get(user_id)
-            if user is None or user.status != UserStatus.ACTIVE or not user.notifications_enabled:
+            if user is None:
                 continue
-            result.append(UserRead.model_validate(user))
+            read = UserRead.model_validate(user)
+            if read.can_receive_notifications:
+                result.append(read)
         return result
 
     async def get_invitation_recipient(self, email: str) -> UserRead:
@@ -196,6 +209,19 @@ class UserService:
 
         return PushSubscriptionRead.model_validate(subscription)
 
+    async def list_active_push_targets(self, user_id: UUID) -> list[PushTarget]:
+        """Return the user's live subscriptions in registration order."""
+        subscriptions = await self._repository.list_active_push_subscriptions(user_id)
+        return [
+            PushTarget(
+                id=subscription.id,
+                endpoint=subscription.endpoint,
+                p256dh=subscription.p256dh,
+                auth=subscription.auth,
+            )
+            for subscription in subscriptions
+        ]
+
     async def delete_push_subscription(self, *, user_id: UUID, subscription_id: UUID) -> None:
         """Remove the subscription; a foreign id is indistinguishable from a stale one."""
         subscription = await self._repository.find_push_subscription(subscription_id)
@@ -232,3 +258,16 @@ class UserService:
         if subscription.revoked_at is None:
             subscription.revoked_at = now
             await self._session.flush()
+
+    async def revoke_push_target(
+        self,
+        *,
+        user_id: UUID,
+        subscription_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Soft-revoke one target; a foreign or stale id is a no-op."""
+        subscription = await self._repository.find_push_subscription(subscription_id)
+        if subscription is None or subscription.user_id != user_id:
+            return
+        await self.revoke_push_subscription(subscription, now)

@@ -101,8 +101,10 @@ services:
 
   notifications-worker:
     <<: *worker-base
-    # PLAN_DIGEST is idempotent via dedupeKey, so hourly polling is safe.
-    command: sh -c 'trap "exit 0" TERM INT; while true; do python -m app.notifications; sleep 3600 & wait $$!; done'
+    # One 60s tick reconciles plan reminders and sends due notifications;
+    # the day digest is idempotent via dedupeKey, so polling it every minute
+    # is safe and keeps schedule changes close to immediate.
+    command: sh -c 'trap "exit 0" TERM INT; while true; do python -m app.notifications; sleep 60 & wait $$!; done'
     stop_grace_period: 60s
 
   web:

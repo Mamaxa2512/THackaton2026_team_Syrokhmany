@@ -72,6 +72,23 @@ class UserRepository:
         await self._session.flush()
         return subscription
 
+    async def list_active_push_subscriptions(
+        self,
+        user_id: UUID,
+    ) -> Sequence[PushSubscription]:
+        statement = (
+            select(PushSubscription)
+            .where(
+                PushSubscription.user_id == user_id,
+                PushSubscription.revoked_at.is_(None),
+            )
+            .order_by(
+                PushSubscription.created_at.asc(),
+                PushSubscription.id.asc(),
+            )
+        )
+        return (await self._session.scalars(statement)).all()
+
     async def revoke_push_subscriptions_by_user_agent(
         self,
         user_id: UUID,

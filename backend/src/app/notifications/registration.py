@@ -18,15 +18,6 @@ class RegistrationNotificationService:
     def __init__(self, session: AsyncSession) -> None:
         self._participation = ParticipationService(session)
 
-    @staticmethod
-    def _recipient(user: UserRead) -> EmailRecipient:
-        return EmailRecipient(
-            email=user.email,
-            name=user.name,
-            locale=user.locale,
-            timezone=user.timezone,
-        )
-
     async def register_and_confirm(
         self,
         *,
@@ -49,7 +40,7 @@ class RegistrationNotificationService:
 
         try:
             await send_registration_confirmation(
-                recipient=self._recipient(user),
+                recipient=EmailRecipient.from_user(user),
                 event=result.event,
                 sender=sender,
                 app_url=app_url,

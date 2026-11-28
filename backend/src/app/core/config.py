@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_from: str = "noreply@example.com"
+    reminder_lead_minutes: int = 15
 
     vapid_public_key: str = ""
     vapid_private_key: str = ""
