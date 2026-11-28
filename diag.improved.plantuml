@@ -109,6 +109,21 @@ package "Event Catalog" {
     - mapX: float
     - mapY: float
   }
+
+  class EventPerk {
+    - id: UUID
+    - category: PerkCategory
+    - name: str
+    - description: text
+    - imageUrl: str
+    - sizes: json
+    - note: str
+    - locationNote: str
+    - availableFrom: datetime
+    - availableUntil: datetime
+    - position: int
+    - isActive: bool
+  }
 }
 
 package "Schedule" {
@@ -218,6 +233,14 @@ package "Enums" {
     PRIVATE
     UNLISTED
     PUBLIC
+  }
+
+  enum PerkCategory {
+    MERCH
+    DRINK
+    FOOD
+    SERVICE
+    OTHER
   }
 
   enum GlobalRole {
@@ -368,6 +391,7 @@ Event "0..1" --> "0..1" Event : rescheduledFrom
 EventSeries "1" --> "*" Event : groups
 Venue "1" --> "*" Event : hosts
 Venue "1" *-- "*" Room : contains
+Event "1" --> "*" EventPerk : perks
 
 ' ---------- Schedule ----------
 
@@ -417,6 +441,8 @@ legend bottom
   event staff see only their assigned event
   **Personal plan:** AgendaSelection is NOT a booking — no capacity,
   no waitlist, no seat guarantee; requires a signed-in session
+  **Perks:** EventPerk is a read-only on-site catalog (merch, drinks,
+  food, services) — no claims, stock, reservations, or payments
   **Notifications:** email is the default channel; Web Push is optional
   and needs an installed PWA; per-slot push, one PLAN_DIGEST per event
   day, changes/cancellations go out immediately; .ics attached to emails
