@@ -1,0 +1,15 @@
+{
+  "pgsql.connections": [
+    {
+      "profileName": "THack eventsys (local dev)",
+      "server": "localhost",
+      "port": "5433",
+      "database": "eventsys",
+      "user": "eventsys",
+      "authenticationType": "SqlLogin"
+    }
+  ],
+  "files.associations": {
+    "*.sql": "sql"
+  }
+}
