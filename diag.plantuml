@@ -1,25 +1,111 @@
 @startuml
-class Event {
-  - location: Location
-  - time: Time
-  - agenda: Agenda
-  - events: List<SubEvent>
-  - merch: List<MerchItem>
-  - eventMap: EventMap
-  - staffList: List<Staff>
-  - eventMaterials: EventMaterials
-  - eventPhotos: List<Photos>
-  - personalAgenda: Agenda
-  --
-  + method(type): type
+enum EventType {
+	WORKSHOP
+	HACKATHON
+	CONFERENCE
+	GAMEJAM
+	OTHER
 }
 
-class AbstractUser {
+enum EventStatus {
+	IN_PROGRESS
+	ENDED
+	PENDING
+	CANCELLED
+	MOVED
 }
+
+class Event {
+	- slug: slug
+  - location: Url // google API maybe
+  - timeSlot: TimeSlot
+  - agenda: Agenda
+  - subEvents: List<SubEvent>
+  - merch: List<Item>
+  - eventMap: File
+  - staff: List<User[role: (STAFF, ADMIN)]>
+	- participants: List<User[role: (DEFAULT, )]>
+  - eventMaterials: List<File>
+  - eventPhotos: List<File>
+	- prizePool: List<int>
+	- eventType: EventType
+	- eventStatus: EventStatus
+	- items: List<Item [ToSpizdit]>
+	- capacity: unsigned int
+}
+
+enum ItemType {
+	MERCH
+	FOOD
+	OTHER
+}
+
+class Item {
+	- name: str
+	- type: ItemType
+}
+
+enum FileType {
+	PHOTO
+	MATERIAL
+}
+
+class File {
+	- path: Path
+	- name: str
+	- fileType: FileType
+}
+
+class TimeSlot {
+ - start: timestamp
+ - end: timestamp
+}
+
+class SubEvent {
+ - timeSlot: TimeSlot
+ - room: str
+ - name: str
+ - speakers: List<Speaker>
+ - description: text
+}
+
+class SessionRegistration {
+	- user: User
+	- session: SubEvent
+}
+
+class User {
+  - sessionRegistrations: List<SessionRegistration>
+	- login: str
+	- role: UserRole
+}
+
 
 enum UserRole {
-  Staff
-  User
-  Admin(Admin)
+  STAFF
+	DEFAULT
+  ADMIN
 }
+
+' ---- Связи ----
+
+Event "1" --> "*" SubEvent : subEvents
+Event "1" --> "1" TimeSlot : timeSlot
+Event "1" --> "*" File : eventMap / eventMaterials / eventPhotos
+Event "1" --> "*" Item : merch / items
+Event "1" --> "*" User : staff / participants
+Event --> EventType : eventType
+Event --> EventStatus : eventStatus
+
+SubEvent "1" --> "1" TimeSlot : timeSlot
+
+SessionRegistration --> User : user
+SessionRegistration --> SubEvent : session
+User "1" --> "*" SessionRegistration : sessionRegistrations
+User --> UserRole : role
+
+Item --> ItemType : type
+
+File --> FileType : fileType
+
 @enduml

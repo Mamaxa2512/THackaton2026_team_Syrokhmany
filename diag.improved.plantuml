@@ -1,0 +1,344 @@
+@startuml
+title Digital Event Experience — Domain Model
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 50
+skinparam ranksep 60
+hide empty members
+
+package "Event Catalog" {
+  class Event {
+    - id: UUID
+    - slug: str
+    - title: str
+    - description: text
+    - type: EventType
+    - status: EventStatus
+    - startAt: datetime
+    - endAt: datetime
+    - timezone: str
+    - defaultLanguage: Language
+    - capacity: int
+  }
+
+  class EventSeries {
+    - id: UUID
+    - name: str
+    - description: text
+  }
+
+  class EventTemplate {
+    - id: UUID
+    - name: str
+    - config: json
+  }
+
+  class Venue {
+    - id: UUID
+    - name: str
+    - address: str
+  }
+
+  class Room {
+    - id: UUID
+    - name: str
+    - floor: str
+    - capacity: int
+    - mapX: float
+    - mapY: float
+  }
+}
+
+package "Schedule" {
+  class AgendaItem {
+    - id: UUID
+    - title: str
+    - type: AgendaItemType
+    - order: int
+  }
+
+  class Session {
+    - description: text
+    - format: SessionFormat
+    - status: SessionStatus
+    - capacity: int
+    - language: Language
+    - requiresRegistration: bool
+    - onlineUrl: Url
+  }
+
+  class TimeSlot {
+    - startAt: datetime
+    - endAt: datetime
+    - timezone: str
+  }
+
+  class Track {
+    - id: UUID
+    - name: str
+    - color: str
+  }
+
+  class Speaker {
+    - id: UUID
+    - name: str
+    - bio: text
+    - company: str
+    - links: json
+  }
+
+  class SessionSpeaker {
+    - role: SpeakerRole
+  }
+}
+
+package "People & Registration" {
+  class User {
+    - id: UUID
+    - email: str
+    - name: str
+    - locale: Language
+    - timezone: str
+    - globalRole: GlobalRole
+  }
+
+  class EventMembership {
+    - role: EventRole
+    - since: datetime
+  }
+
+  class EventRegistration {
+    - id: UUID
+    - ticketType: str
+    - status: RegistrationStatus
+    - createdAt: datetime
+    - checkedInAt: datetime
+  }
+
+  class SessionParticipation {
+    - status: RegistrationStatus
+    - createdAt: datetime
+    - attendedAt: datetime
+  }
+}
+
+package "Engagement" {
+  class Announcement {
+    - id: UUID
+    - title: str
+    - body: text
+    - publishedAt: datetime
+    - priority: int
+  }
+
+  class Notification {
+    - id: UUID
+    - type: NotificationType
+    - payload: json
+    - createdAt: datetime
+    - readAt: datetime
+  }
+
+  class Feedback {
+    - id: UUID
+    - targetType: FeedbackTarget
+    - rating: int
+    - comment: text
+    - createdAt: datetime
+  }
+}
+
+package "Content (optional)" {
+  class File {
+    - id: UUID
+    - path: str
+    - name: str
+    - mimeType: str
+    - type: FileType
+    - visibility: Visibility
+    - uploadedAt: datetime
+  }
+
+  class Item {
+    - id: UUID
+    - name: str
+    - type: ItemType
+    - price: decimal
+    - stock: int
+  }
+}
+
+package "Enums" {
+  enum EventType {
+    CONFERENCE
+    HACKATHON
+    WORKSHOP
+    GAMEJAM
+    OTHER
+  }
+
+  enum EventStatus {
+    DRAFT
+    PENDING
+    IN_PROGRESS
+    ENDED
+    CANCELLED
+    MOVED
+  }
+
+  enum EventRole {
+    PARTICIPANT
+    STAFF
+    SPEAKER
+    ORGANIZER
+    VOLUNTEER
+  }
+
+  enum GlobalRole {
+    USER
+    ADMIN
+  }
+
+  enum AgendaItemType {
+    MAIN_PROGRAM
+    SESSION
+    BREAK
+    LOGISTICS
+    NETWORKING
+  }
+
+  enum SessionFormat {
+    TALK
+    WORKSHOP
+    PANEL
+    ROUNDTABLE
+    OTHER
+  }
+
+  enum SessionStatus {
+    DRAFT
+    SCHEDULED
+    LIVE
+    FINISHED
+    CANCELLED
+  }
+
+  enum SpeakerRole {
+    SPEAKER
+    MODERATOR
+    HOST
+  }
+
+  enum RegistrationStatus {
+    INTERESTED
+    PENDING
+    CONFIRMED
+    WAITLISTED
+    CANCELLED
+    ATTENDED
+    NO_SHOW
+  }
+
+  enum NotificationType {
+    SCHEDULE_CHANGE
+    ANNOUNCEMENT
+    REMINDER
+    REGISTRATION
+  }
+
+  enum FeedbackTarget {
+    EVENT
+    SESSION
+  }
+
+  enum FileType {
+    PHOTO
+    MATERIAL
+    MAP
+    PRESENTATION
+    VIDEO
+    OTHER
+  }
+
+  enum Visibility {
+    PUBLIC
+    PARTICIPANTS
+    STAFF
+  }
+
+  enum ItemType {
+    MERCH
+    FOOD
+    OTHER
+  }
+
+  enum Language {
+    EN
+    SK
+    RU
+    OTHER
+  }
+}
+
+' ---------- Event catalog ----------
+
+EventSeries "1" --> "*" Event : groups
+EventTemplate "1" --> "*" Event : instantiates
+Venue "1" --> "*" Event : hosts
+Venue "1" *-- "*" Room : contains
+
+' ---------- Schedule ----------
+
+Event "1" *-- "*" AgendaItem : agenda
+AgendaItem "1" --> "1" TimeSlot : timeSlot
+AgendaItem <|-- Session
+
+Session "*" --> "0..1" Room : room
+Session "*" --> "0..1" Track : track
+Event "1" --> "*" Track : tracks
+Session "1" --> "*" SessionSpeaker : speakers
+SessionSpeaker "*" --> "1" Speaker : speaker
+
+' ---------- People and registration ----------
+
+Event "1" --> "*" EventMembership : members
+EventMembership "*" --> "1" User : user
+EventMembership "*" --> "1" Event : event
+
+Event "1" --> "*" EventRegistration : registrations
+EventRegistration "*" --> "1" User : user
+EventRegistration "*" --> "1" Event : event
+
+Session "1" --> "*" SessionParticipation : participants
+SessionParticipation "*" --> "1" User : user
+SessionParticipation "*" --> "1" Session : session
+
+' ---------- Engagement ----------
+
+Event "1" --> "*" Announcement : announcements
+Announcement "*" --> "1" Event : event
+
+User "1" --> "*" Notification : receives
+Notification "*" --> "0..1" Event : about
+
+User "1" --> "*" Feedback : writes
+Feedback "*" --> "0..1" Event : eventFeedback
+Feedback "*" --> "0..1" Session : sessionFeedback
+
+' ---------- Content ----------
+
+Event "1" --> "*" File : materials / photos
+Session "1" --> "*" File : materials
+Venue "1" --> "0..1" File : map
+Speaker "1" --> "0..1" File : photo
+User "1" --> "0..1" File : avatar
+
+Event "1" --> "*" Item : merch
+
+legend bottom
+  **MVP core:** Event Catalog, Schedule, People & Registration
+  **Enhancements:** Engagement, Content (optional)
+endlegend
+
+@enduml
