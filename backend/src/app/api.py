@@ -1,6 +1,9 @@
 from fastapi import APIRouter
 
+from app.agenda.public_router import router as public_event_router
+from app.events.router import router as events_router
+
 api_router = APIRouter(prefix="/api/v1")
 
-# Domain routers are mounted here as they appear, for example:
-# api_router.include_router(events_router, prefix="/events", tags=["events"])
+api_router.include_router(events_router, prefix="/events", tags=["events"])
+api_router.include_router(public_event_router, prefix="/events", tags=["events"])

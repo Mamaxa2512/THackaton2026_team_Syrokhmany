@@ -1,6 +1,16 @@
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
+from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
+from app.core.enums import Language
+from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
+from app.events.models import Event, EventPerk, Room, Venue
+
+EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
 
 
 async def create[ModelT](session: AsyncSession, model: type[ModelT], **values: Any) -> ModelT:
@@ -12,3 +22,143 @@ async def create[ModelT](session: AsyncSession, model: type[ModelT], **values: A
     session.add(instance)
     await session.flush()
     return instance
+
+
+async def create_venue(session: AsyncSession, **overrides: Any) -> Venue:
+    values: dict[str, Any] = {
+        "name": "Telekom Hall",
+        "address": "Friedrich-Ebert-Allee 140, Bonn",
+    }
+    values.update(overrides)
+    return await create(session, Venue, **values)
+
+
+async def create_room(session: AsyncSession, venue: Venue, **overrides: Any) -> Room:
+    values: dict[str, Any] = {
+        "venue_id": venue.id,
+        "name": "Room A",
+        "floor": "1",
+        "capacity": 80,
+    }
+    values.update(overrides)
+    return await create(session, Room, **values)
+
+
+async def create_event(
+    session: AsyncSession,
+    *,
+    venue: Venue | None = None,
+    **overrides: Any,
+) -> Event:
+    values: dict[str, Any] = {
+        "slug": f"event-{uuid4().hex[:8]}",
+        "title": "Test event",
+        "description": "A test event",
+        "type": EventType.CONFERENCE,
+        "status": EventStatus.PUBLISHED,
+        "visibility": EventVisibility.PUBLIC,
+        "start_at": EVENT_START,
+        "end_at": EVENT_START + timedelta(hours=8),
+        "timezone": "Europe/Berlin",
+        "default_language": Language.EN,
+        "registration_required": False,
+    }
+    if venue is not None:
+        values["venue_id"] = venue.id
+    values.update(overrides)
+    return await create(session, Event, **values)
+
+
+async def create_perk(session: AsyncSession, event: Event, **overrides: Any) -> EventPerk:
+    values: dict[str, Any] = {
+        "event_id": event.id,
+        "category": PerkCategory.MERCH,
+        "name": "T-shirt",
+        "description": "Event T-shirt",
+        "position": 0,
+        "is_active": True,
+    }
+    values.update(overrides)
+    return await create(session, EventPerk, **values)
+
+
+async def create_track(session: AsyncSession, event: Event, **overrides: Any) -> Track:
+    values: dict[str, Any] = {
+        "event_id": event.id,
+        "name": "Main track",
+        "color": "#0F766E",
+    }
+    values.update(overrides)
+    return await create(session, Track, **values)
+
+
+async def create_speaker(session: AsyncSession, **overrides: Any) -> Speaker:
+    values: dict[str, Any] = {"name": "Ada Lovelace", "company": "Telekom"}
+    values.update(overrides)
+    return await create(session, Speaker, **values)
+
+
+async def create_agenda_item(
+    session: AsyncSession,
+    event: Event,
+    *,
+    start_at: datetime = EVENT_START,
+    end_at: datetime | None = None,
+    **overrides: Any,
+) -> AgendaItem:
+    values: dict[str, Any] = {
+        "event_id": event.id,
+        "title": "Opening keynote",
+        "type": AgendaItemType.MAIN_PROGRAM,
+        "order": 0,
+    }
+    values.update(overrides)
+    item = await create(session, AgendaItem, **values)
+    await create(
+        session,
+        TimeSlot,
+        agenda_item_id=item.id,
+        start_at=start_at,
+        end_at=end_at or start_at + timedelta(hours=1),
+        timezone=event.timezone,
+    )
+    return item
+
+
+async def create_session(
+    session: AsyncSession,
+    agenda_item: AgendaItem,
+    *,
+    room: Room | None = None,
+    track: Track | None = None,
+    **overrides: Any,
+) -> Session:
+    values: dict[str, Any] = {
+        "agenda_item_id": agenda_item.id,
+        "description": "Session description",
+        "format": SessionFormat.TALK,
+        "status": SessionStatus.SCHEDULED,
+        "language": Language.EN,
+    }
+    if room is not None:
+        values["room_id"] = room.id
+    if track is not None:
+        values["track_id"] = track.id
+    values.update(overrides)
+    return await create(session, Session, **values)
+
+
+async def attach_speaker(
+    session: AsyncSession,
+    session_item: Session,
+    speaker: Speaker,
+    *,
+    role: SpeakerRole = SpeakerRole.SPEAKER,
+) -> SessionSpeaker:
+    return await create(
+        session,
+        SessionSpeaker,
+        session_id=session_item.agenda_item_id,
+        speaker_id=speaker.id,
+        role=role,
+    )
