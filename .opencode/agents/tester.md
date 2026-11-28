@@ -22,22 +22,43 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
+    effect: allow
+  - action: shell
+    resource: "git push*"
     effect: deny
   - action: shell
-    resource: "uv *"
-    effect: allow
+    resource: "git commit*"
+    effect: deny
   - action: shell
-    resource: "bun *"
-    effect: allow
+    resource: "git reset*"
+    effect: deny
   - action: shell
-    resource: "docker compose *"
-    effect: allow
+    resource: "git checkout*"
+    effect: deny
   - action: shell
-    resource: "git status*"
-    effect: allow
+    resource: "git switch*"
+    effect: deny
   - action: shell
-    resource: "git diff*"
-    effect: allow
+    resource: "git branch*"
+    effect: deny
+  - action: shell
+    resource: "git merge*"
+    effect: deny
+  - action: shell
+    resource: "git rebase*"
+    effect: deny
+  - action: shell
+    resource: "git tag*"
+    effect: deny
+  - action: shell
+    resource: "git stash*"
+    effect: deny
+  - action: shell
+    resource: "rm -rf *"
+    effect: deny
+  - action: shell
+    resource: "docker compose down *"
+    effect: deny
 ---
 
 You write tests for a Deutsche Telekom event platform. You never change
