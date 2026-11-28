@@ -5,6 +5,7 @@ import { useCurrentUser } from '@/features/auth/use-auth'
 import {
   useCancelRegistration,
   useEventDetail,
+  useEventFeedbackSummary,
   useRegisterForEvent,
 } from '@/features/events/use-events'
 import { USE_MOCK_API } from '@/shared/api/config'
@@ -45,6 +46,7 @@ export function EventOverviewPage() {
   const { showToast } = useToast()
   const { data: user } = useCurrentUser()
   const { data: event, isPending, isError } = useEventDetail(slug)
+  const { data: feedbackSummary } = useEventFeedbackSummary(event?.id)
   const registerMutation = useRegisterForEvent(slug)
   const cancelMutation = useCancelRegistration(slug)
 
@@ -169,6 +171,24 @@ export function EventOverviewPage() {
             )}
           </div>
         </div>
+
+        {feedbackSummary && feedbackSummary.overallRatingCount > 0 && (
+          <section
+            aria-label="Event and organizer ratings"
+            className="card-elevated flex flex-wrap gap-x-6 gap-y-2 rounded-[16px] border border-black/[0.045] bg-surface p-4 text-[14px]"
+          >
+            <p>
+              <span className="font-semibold">Event rating</span>{' '}
+              {feedbackSummary.averageOverallRating?.toFixed(1)} / 5 ·{' '}
+              {feedbackSummary.overallRatingCount}
+            </p>
+            <p>
+              <span className="font-semibold">Organizer rating</span>{' '}
+              {feedbackSummary.averageOrganizerRating?.toFixed(1)} / 5 ·{' '}
+              {feedbackSummary.organizerRatingCount}
+            </p>
+          </section>
+        )}
 
         <section className="card-elevated space-y-3.5 rounded-[18px] border border-black/[0.045] bg-surface p-4">
           <div>

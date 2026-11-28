@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.auth.dependencies import CurrentUserDep
 from app.core.dependencies import ClockDep, SessionDep
-from app.users.schemas import PushSubscriptionCreate, PushSubscriptionRead
+from app.users.schemas import (
+    PushSubscriptionCreate,
+    PushSubscriptionRead,
+    UserProfileUpdate,
+    UserRead,
+)
 from app.users.service import UserService
 
 router = APIRouter()
@@ -18,6 +23,19 @@ def get_user_service(session: SessionDep) -> UserService:
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+@router.patch(
+    "/users/me",
+    response_model=UserRead,
+    summary="Update the current user's profile",
+)
+async def update_my_profile(
+    payload: UserProfileUpdate,
+    user: CurrentUserDep,
+    user_service: UserServiceDep,
+) -> UserRead:
+    return await user_service.update_profile(user.id, payload)
 
 
 @router.post(

@@ -2,7 +2,6 @@ import type { Language, User } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
-import { apiMessages } from '@/shared/i18n/api'
 import { getUserTimezone } from '@/shared/lib/date'
 
 export interface VerificationCodeResponse {
@@ -13,11 +12,13 @@ export interface VerificationCodeResponse {
 
 export interface ProfileUpdatePayload {
   nickname?: string
-  name?: string
+  name?: string | null
   company?: string
   contacts?: string
   avatarUrl?: string | null
   locale?: Language
+  timezone?: string
+  notificationsEnabled?: boolean
   showNameToAttendees?: boolean
 }
 
@@ -178,5 +179,13 @@ export async function updateProfile(
     return db.currentUser
   }
 
-  throw new ApiError(501, 'PROFILE_UPDATE_UNAVAILABLE', apiMessages.profileUnavailable)
+  return apiRequest<User>('/users/me', {
+    method: 'PATCH',
+    body: {
+      name: payload.name,
+      locale: payload.locale,
+      timezone: payload.timezone ?? getUserTimezone(),
+      notificationsEnabled: payload.notificationsEnabled,
+    },
+  })
 }

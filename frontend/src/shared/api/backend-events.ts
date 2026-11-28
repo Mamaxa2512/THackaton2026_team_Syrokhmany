@@ -21,6 +21,7 @@ interface Page<T> {
 
 interface MyRegistration extends EventRegistration {
   event: EventSummary
+  feedbackSubmitted: boolean
 }
 
 interface PublicEvent extends EventSummary {
@@ -107,7 +108,7 @@ function toUserEvent(event: EventSummary, personal: PersonalEvents): UserEventIt
     ...event,
     role: event.organizer && personal.managedOrganizerIds.has(event.organizer.id) ? 'ORGANIZER' : 'PARTICIPANT',
     isRegistered: activeRegistration(registration),
-    feedbackSubmitted: false,
+    feedbackSubmitted: registration?.feedbackSubmitted ?? false,
     registeredCount: null,
     inPlansCount: null,
   }
@@ -165,6 +166,9 @@ export async function getBackendEvent(slugOrId: string): Promise<EventDetail> {
     team: [],
     selectedAgendaItemIds: plan ? selectedIds(plan) : [],
     registrationId: activeRegistration(registration) ? registration?.id ?? null : null,
+    myPassCode: activeRegistration(registration)
+      ? registration?.passCode ?? registration?.id ?? null
+      : null,
     myCheckedInAt: activeRegistration(registration)
       ? registration?.checkedInAt ?? null
       : null,

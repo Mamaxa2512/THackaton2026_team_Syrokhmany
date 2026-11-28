@@ -3,12 +3,15 @@ import type { EventFeedbackPayload, UpdateChannelKey } from '@/entities/domain'
 import {
   checkInParticipant,
   getEventAttendance,
+  setEventStaffPresence,
+  setMyEventStaffPresence,
   undoCheckInParticipant,
 } from '@/shared/api/attendance'
 import {
   cancelEventRegistration,
   createEvent,
   createEventTask,
+  getEventFeedbackSummary,
   getEventBySlug,
   inviteTeammate,
   listEventTasks,
@@ -38,6 +41,7 @@ export const eventsKeys = {
   tasks: (slug: string) => ['events', 'tasks', slug] as const,
   updates: (slug: string) => ['events', 'updates', slug] as const,
   attendance: (slug: string) => ['events', 'attendance', slug] as const,
+  feedbackSummary: (eventId: string) => ['events', 'feedback-summary', eventId] as const,
 }
 
 export function useMyOrganizers(enabled: boolean) {
@@ -210,10 +214,21 @@ export function useSubmitFeedback(slug: string) {
   return useMutation({
     mutationFn: (payload: EventFeedbackPayload) =>
       submitEventFeedback(slug, payload),
-    onSuccess: () => {
+    onSuccess: (feedback) => {
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.feedbackSummary(feedback.eventId),
+      })
     },
+  })
+}
+
+export function useEventFeedbackSummary(eventId: string | undefined) {
+  return useQuery({
+    queryKey: eventsKeys.feedbackSummary(eventId ?? ''),
+    queryFn: () => getEventFeedbackSummary(eventId ?? ''),
+    enabled: Boolean(eventId),
   })
 }
 
@@ -243,6 +258,31 @@ export function useUndoCheckIn(slug: string) {
   return useMutation({
     mutationFn: (registrationId: string) =>
       undoCheckInParticipant(slug, registrationId),
+    onSuccess: (summary) => {
+      queryClient.setQueryData(eventsKeys.attendance(slug), summary)
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+    },
+  })
+}
+
+export function useSetEventStaffPresence(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { userId: string; checkedIn: boolean }) =>
+      setEventStaffPresence(slug, payload.userId, payload.checkedIn),
+    onSuccess: (summary) => {
+      queryClient.setQueryData(eventsKeys.attendance(slug), summary)
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+    },
+  })
+}
+
+export function useSetMyEventStaffPresence(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (checkedIn: boolean) => setMyEventStaffPresence(slug, checkedIn),
     onSuccess: (summary) => {
       queryClient.setQueryData(eventsKeys.attendance(slug), summary)
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })

@@ -6,20 +6,91 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 
 from app.auth.dependencies import CurrentUserDep
-from app.core.dependencies import SettingsDep
-from app.organizers.dependencies import EventStaffDep
+from app.core.dependencies import ClockDep, SettingsDep
 from app.participation.dependencies import ParticipationServiceDep
 from app.participation.schemas import (
     AgendaPlanRead,
     AgendaSelectionRead,
+    EventFeedbackList,
+    EventFeedbackRead,
+    EventFeedbackSummary,
+    EventFeedbackWrite,
     MyRegistrationList,
     RegistrationAttendeeList,
+    RegistrationCheckInRequest,
+    RegistrationCheckInResult,
 )
 
 registration_router = APIRouter()
 plan_router = APIRouter()
+feedback_router = APIRouter(tags=["feedback"])
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
+
+
+@feedback_router.put(
+    "/{event_id}/feedback/me",
+    response_model=EventFeedbackRead,
+    summary="Submit or update the current attendee's feedback",
+)
+async def submit_event_feedback(
+    event_id: UUID,
+    payload: EventFeedbackWrite,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    clock: ClockDep,
+) -> EventFeedbackRead:
+    return await participation_service.submit_event_feedback(
+        event_id,
+        user,
+        payload,
+        clock.now(),
+    )
+
+
+@feedback_router.get(
+    "/{event_id}/feedback/me",
+    response_model=EventFeedbackRead,
+    summary="Get the current attendee's feedback",
+)
+async def get_my_event_feedback(
+    event_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+) -> EventFeedbackRead:
+    return await participation_service.get_my_event_feedback(event_id, user)
+
+
+@feedback_router.get(
+    "/{event_id}/feedback/summary",
+    response_model=EventFeedbackSummary,
+    summary="Get public event and organizer rating aggregates",
+)
+async def get_event_feedback_summary(
+    event_id: UUID,
+    participation_service: ParticipationServiceDep,
+) -> EventFeedbackSummary:
+    return await participation_service.get_event_feedback_summary(event_id)
+
+
+@feedback_router.get(
+    "/{event_id}/feedback",
+    response_model=EventFeedbackList,
+    summary="List private feedback for event organizers",
+)
+async def list_event_feedback(
+    event_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> EventFeedbackList:
+    return await participation_service.list_event_feedback(
+        event_id,
+        user,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @registration_router.delete(
@@ -63,16 +134,56 @@ async def my_registrations(
 async def list_event_attendees(
     event_id: UUID,
     participation_service: ParticipationServiceDep,
-    staff: EventStaffDep,
+    user: CurrentUserDep,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> RegistrationAttendeeList:
-    """Return the attendees of a single event; only its staff may call this."""
+    """Return event attendees to an organizer member or assigned event staff."""
     return await participation_service.list_event_attendees(
         event_id,
+        user,
         limit=limit,
         offset=offset,
     )
+
+
+@registration_router.post(
+    "/{event_id}/check-in",
+    response_model=RegistrationCheckInResult,
+    summary="Check in an attendee by registration ID or pass code",
+)
+async def check_in_attendee(
+    event_id: UUID,
+    payload: RegistrationCheckInRequest,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    clock: ClockDep,
+) -> RegistrationCheckInResult:
+    return await participation_service.check_in_attendee(
+        event_id,
+        payload,
+        user,
+        clock.now(),
+    )
+
+
+@registration_router.delete(
+    "/{event_id}/registrations/{registration_id}/check-in",
+    status_code=204,
+    summary="Undo an attendee check-in",
+)
+async def undo_attendee_check_in(
+    event_id: UUID,
+    registration_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+) -> Response:
+    await participation_service.undo_attendee_check_in(
+        event_id,
+        registration_id,
+        user,
+    )
+    return Response(status_code=204)
 
 
 @plan_router.get(

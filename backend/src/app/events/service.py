@@ -9,7 +9,7 @@ from slugify import slugify
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import Conflict, Forbidden, NotFound, Validation
 from app.events.enums import EventStatus, EventType, EventVisibility
 from app.events.models import Event, EventPerk, Venue
 from app.events.repository import EventPerkRepository, EventRepository, VenueRepository
@@ -27,8 +27,14 @@ from app.events.schemas import (
     VenueList,
     VenueRead,
 )
-from app.organizers.enums import OrganizerRole
-from app.organizers.schemas import OrganizerSummary
+from app.organizers.enums import EventRole, OrganizerRole
+from app.organizers.schemas import (
+    EventStaffCreate,
+    EventStaffList,
+    EventStaffMemberRead,
+    EventStaffUpdate,
+    OrganizerSummary,
+)
 from app.organizers.service import OrganizerService
 from app.users.schemas import UserRead
 
@@ -112,6 +118,119 @@ class EventService:
         if event is None:
             raise NotFound("Event not found", code="event_not_found")
         return self._to_summary(event)
+
+    async def require_event_access(self, event_id: UUID, user: UserRead) -> EventSummary:
+        """Allow active organizer members and lead/staff assigned to this event."""
+        event = await self.get_event_summary(event_id)
+        try:
+            await self._organizers.require_role(event.organizer.id, user, ALL_ROLES)
+        except Forbidden:
+            await self._organizers.require_event_role(
+                event_id,
+                user,
+                frozenset({EventRole.LEAD, EventRole.STAFF}),
+                organizer_id=event.organizer.id,
+            )
+        return event
+
+    async def require_event_manager(self, event_id: UUID, user: UserRead) -> EventSummary:
+        event = await self.get_event_summary(event_id)
+        await self._organizers.require_role(event.organizer.id, user, MANAGE_ROLES)
+        return event
+
+    async def list_event_staff(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        limit: int,
+        offset: int,
+    ) -> EventStaffList:
+        event = await self.require_event_access(event_id, user)
+        return await self._organizers.list_event_staff(
+            event.organizer.id,
+            event_id,
+            limit,
+            offset,
+        )
+
+    async def add_event_staff(
+        self,
+        event_id: UUID,
+        payload: EventStaffCreate,
+        user: UserRead,
+        now: datetime,
+    ) -> EventStaffMemberRead:
+        event = await self.get_event_summary(event_id)
+        await self._organizers.require_role(event.organizer.id, user, MANAGE_ROLES)
+        return await self._organizers.add_event_staff(event_id, payload, now)
+
+    async def remove_event_staff(
+        self,
+        event_id: UUID,
+        user_id: UUID,
+        user: UserRead,
+    ) -> None:
+        event = await self.get_event_summary(event_id)
+        await self._organizers.require_role(event.organizer.id, user, MANAGE_ROLES)
+        await self._organizers.remove_event_staff(event_id, user_id)
+
+    async def update_event_staff(
+        self,
+        event_id: UUID,
+        user_id: UUID,
+        payload: EventStaffUpdate,
+        user: UserRead,
+        now: datetime,
+    ) -> EventStaffMemberRead:
+        event = await self.get_event_summary(event_id)
+        if "role_label" in payload.model_fields_set:
+            await self._organizers.require_role(event.organizer.id, user, MANAGE_ROLES)
+        else:
+            try:
+                await self._organizers.require_role(event.organizer.id, user, MANAGE_ROLES)
+            except Forbidden:
+                await self._organizers.require_event_role(
+                    event_id,
+                    user,
+                    frozenset({EventRole.LEAD}),
+                    organizer_id=event.organizer.id,
+                )
+        return await self._organizers.set_event_staff_presence(
+            event.organizer.id,
+            event_id,
+            user_id,
+            checked_in=payload.checked_in,
+            now=now,
+            role_label=payload.role_label,
+            update_role_label="role_label" in payload.model_fields_set,
+        )
+
+    async def set_my_event_staff_presence(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        checked_in: bool,
+        now: datetime,
+    ) -> EventStaffMemberRead | None:
+        event = await self.get_event_summary(event_id)
+        try:
+            await self._organizers.require_role(event.organizer.id, user, ALL_ROLES)
+        except Forbidden:
+            await self._organizers.require_event_role(
+                event_id,
+                user,
+                frozenset(EventRole),
+                organizer_id=event.organizer.id,
+            )
+        return await self._organizers.set_my_event_staff_presence(
+            event.organizer.id,
+            event_id,
+            user,
+            checked_in=checked_in,
+            now=now,
+        )
 
     async def ensure_room_in_event(self, event_id: UUID, room_id: UUID) -> None:
         """Reject a room that is missing or belongs to another event's venue."""

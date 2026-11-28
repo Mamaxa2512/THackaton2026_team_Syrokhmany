@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.core.enums import Language
 from app.core.schemas import CamelModel
@@ -36,6 +37,34 @@ class UserRead(CamelModel):
     def can_receive_notifications(self) -> bool:
         """Whether scheduled notifications may target this user at all."""
         return self.status == UserStatus.ACTIVE and self.notifications_enabled
+
+
+class UserProfileUpdate(CamelModel):
+    name: str | None = Field(default=None, max_length=255)
+    locale: Language | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    notifications_enabled: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Name cannot be blank")
+        return normalized
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("Unknown time zone") from exc
+        return value
 
 
 class PushKeys(CamelModel):

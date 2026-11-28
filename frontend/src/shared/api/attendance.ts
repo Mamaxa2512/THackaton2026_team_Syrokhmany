@@ -3,7 +3,7 @@ import type {
   EventAttendeeRecord,
   EventDetail,
 } from '@/entities/domain'
-import { ApiError } from '@/shared/api/client'
+import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import {
   readMockDb,
@@ -16,8 +16,26 @@ interface BackendAttendee {
   registrationId: string
   userId: string
   name: string | null
+  email: string
+  passCode: string
   status: EventAttendeeRecord['status']
   createdAt: string
+  checkedInAt: string | null
+}
+
+interface BackendCheckInResult {
+  record: BackendAttendee
+  alreadyCheckedIn: boolean
+}
+
+interface BackendEventStaff {
+  id: string
+  userId: string
+  name: string | null
+  email: string
+  role: string
+  roleLabel: string | null
+  since: string
   checkedInAt: string | null
 }
 
@@ -125,23 +143,41 @@ export async function getEventAttendance(
   }
 
   const eventId = await resolveEventId(eventIdOrSlug)
-  const attendees = await allPages<BackendAttendee>(
-    `/events/${encodeURIComponent(eventId)}/registrations`,
-  )
-  const records: EventAttendeeRecord[] = attendees.map((attendee) => ({
-    ...attendee,
-    eventId,
-    name: attendee.name ?? 'Attendee',
-    role: 'ATTENDEE',
-  }))
+  const [attendees, staff] = await Promise.all([
+    allPages<BackendAttendee>(
+      `/events/${encodeURIComponent(eventId)}/registrations`,
+    ),
+    allPages<BackendEventStaff>(`/events/${encodeURIComponent(eventId)}/staff`),
+  ])
+  const records: EventAttendeeRecord[] = [
+    ...attendees.map((attendee) => ({
+      ...attendee,
+      eventId,
+      name: attendee.name ?? 'Attendee',
+      role: 'ATTENDEE' as const,
+    })),
+    ...staff.map((member) => ({
+      registrationId: member.id,
+      eventId,
+      userId: member.userId,
+      name: member.name ?? 'Staff member',
+      email: member.email,
+      role: 'STAFF' as const,
+      roleLabel: member.roleLabel ?? member.role,
+      status: member.checkedInAt ? 'ATTENDED' as const : 'CONFIRMED' as const,
+      passCode: member.id,
+      createdAt: member.since,
+      checkedInAt: member.checkedInAt,
+    })),
+  ]
   return {
     eventId,
     eventSlug: eventIdOrSlug,
-    attendeesRegistered: records.length,
-    attendeesCheckedIn: records.filter((record) => record.checkedInAt !== null)
+    attendeesRegistered: attendees.length,
+    attendeesCheckedIn: attendees.filter((record) => record.checkedInAt !== null)
       .length,
-    staffTotal: null,
-    staffCheckedIn: null,
+    staffTotal: staff.length,
+    staffCheckedIn: staff.filter((member) => member.checkedInAt !== null).length,
     records,
   }
 }
@@ -222,11 +258,30 @@ export async function checkInParticipant(
     }
   }
 
-  throw new ApiError(
-    501,
-    'ATTENDANCE_CHECK_IN_UNAVAILABLE',
-    'The backend can list attendees but does not support QR check-in yet.',
+  const eventId = await resolveEventId(eventIdOrSlug)
+  const result = await apiRequest<BackendCheckInResult>(
+    `/events/${encodeURIComponent(eventId)}/check-in`,
+    {
+      method: 'POST',
+      body: {
+        registrationId: payload.registrationId,
+        passCode: payload.passCode
+          ? parseQrPassCode(payload.passCode)
+          : undefined,
+      },
+    },
   )
+  const record: EventAttendeeRecord = {
+    ...result.record,
+    eventId,
+    name: result.record.name ?? 'Attendee',
+    role: 'ATTENDEE',
+  }
+  return {
+    record,
+    alreadyCheckedIn: result.alreadyCheckedIn,
+    summary: await getEventAttendance(eventIdOrSlug),
+  }
 }
 
 export async function undoCheckInParticipant(
@@ -274,9 +329,85 @@ export async function undoCheckInParticipant(
     return buildAttendanceSummary(event, records)
   }
 
-  throw new ApiError(
-    501,
-    'ATTENDANCE_CHECK_IN_UNAVAILABLE',
-    'The backend does not support changing check-in status yet.',
+  const eventId = await resolveEventId(eventIdOrSlug)
+  await apiRequest<void>(
+    `/events/${encodeURIComponent(eventId)}/registrations/${encodeURIComponent(registrationId)}/check-in`,
+    { method: 'DELETE' },
   )
+  return getEventAttendance(eventIdOrSlug)
+}
+
+export async function setEventStaffPresence(
+  eventIdOrSlug: string,
+  userId: string,
+  checkedIn: boolean,
+): Promise<AttendanceSummary> {
+  if (USE_MOCK_API) {
+    const db = readMockDb()
+    const event = db.events.find(
+      (item) => item.id === eventIdOrSlug || item.slug === eventIdOrSlug,
+    )
+    if (!event) throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    const staffRecord = ensureAttendanceList(db, event).find(
+      (record) => record.role === 'STAFF' && record.userId === userId,
+    )
+    if (!staffRecord) {
+      throw new ApiError(404, 'STAFF_NOT_FOUND', 'Staff record not found.')
+    }
+    if (checkedIn) {
+      await checkInParticipant(eventIdOrSlug, {
+        registrationId: staffRecord.registrationId,
+      })
+    } else {
+      await undoCheckInParticipant(eventIdOrSlug, staffRecord.registrationId)
+    }
+    return getEventAttendance(eventIdOrSlug)
+  }
+
+  const eventId = await resolveEventId(eventIdOrSlug)
+  await apiRequest<BackendEventStaff>(
+    `/events/${encodeURIComponent(eventId)}/staff/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body: { checkedIn },
+    },
+  )
+  return getEventAttendance(eventIdOrSlug)
+}
+
+export async function setMyEventStaffPresence(
+  eventIdOrSlug: string,
+  checkedIn: boolean,
+): Promise<AttendanceSummary> {
+  if (USE_MOCK_API) {
+    const db = readMockDb()
+    const event = db.events.find(
+      (item) => item.id === eventIdOrSlug || item.slug === eventIdOrSlug,
+    )
+    if (!event) throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    if (!db.currentUser) {
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to check in as staff.')
+    }
+    const staffRecord = ensureAttendanceList(db, event).find(
+      (record) => record.role === 'STAFF' && record.userId === db.currentUser?.id,
+    )
+    if (!staffRecord) {
+      throw new ApiError(404, 'STAFF_NOT_FOUND', 'Staff record not found.')
+    }
+    if (checkedIn) {
+      await checkInParticipant(eventIdOrSlug, {
+        registrationId: staffRecord.registrationId,
+      })
+    } else {
+      await undoCheckInParticipant(eventIdOrSlug, staffRecord.registrationId)
+    }
+    return getEventAttendance(eventIdOrSlug)
+  }
+
+  const eventId = await resolveEventId(eventIdOrSlug)
+  await apiRequest<BackendEventStaff>(
+    `/events/${encodeURIComponent(eventId)}/staff/me/check-in`,
+    { method: checkedIn ? 'PUT' : 'DELETE' },
+  )
+  return getEventAttendance(eventIdOrSlug)
 }

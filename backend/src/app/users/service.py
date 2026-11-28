@@ -10,11 +10,16 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Forbidden, NotFound, Unauthorized
+from app.core.errors import Forbidden, NotFound, Unauthorized, Validation
 from app.core.security import hash_password, password_matches
 from app.users.models import PushSubscription, User, UserStatus
 from app.users.repository import UserRepository
-from app.users.schemas import PushSubscriptionCreate, PushSubscriptionRead, UserRead
+from app.users.schemas import (
+    PushSubscriptionCreate,
+    PushSubscriptionRead,
+    UserProfileUpdate,
+    UserRead,
+)
 
 PUSH_ENDPOINT_MAX_LENGTH = 512
 PUSH_KEY_MAX_LENGTH = 128
@@ -127,6 +132,24 @@ class UserService:
         user = await self._repository.find_by_id(user_id)
         if user is None:
             raise NotFound("User not found", code="user_not_found")
+        return UserRead.model_validate(user)
+
+    async def update_profile(
+        self,
+        user_id: UUID,
+        payload: UserProfileUpdate,
+    ) -> UserRead:
+        user = await self._repository.find_by_id(user_id)
+        if user is None:
+            raise NotFound("User not found", code="user_not_found")
+
+        updates = payload.model_dump(exclude_unset=True)
+        non_nullable = ("locale", "timezone", "notifications_enabled")
+        if any(field in updates and updates[field] is None for field in non_nullable):
+            raise Validation("Locale, time zone and notifications cannot be null")
+        for field, value in updates.items():
+            setattr(user, field, value)
+        await self._session.flush()
         return UserRead.model_validate(user)
 
     async def list_users(self, user_ids: Sequence[UUID]) -> list[UserRead]:

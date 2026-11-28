@@ -5,6 +5,8 @@
 > Based on `openapi.json` (45 existing paths), `AGENTS.md`, and `diag.improved.plantuml`.
 > All JSON payloads use `camelCase`, UUID primary keys, UTC ISO-8601 timestamps, cookie-based auth, and the standard error shape `{"error": {"code": "...", "message": "..."}}`.
 
+> **Progress:** P0 attendee attendance, event staff roster/presence, and profile update APIs plus post-event event/organizer ratings are implemented on `feat/complete-roadmap`. Migrations and the PlantUML source are updated; `diag.improved.png` was not rebuilt.
+
 ---
 
 ## 0. Out of Scope for Backend (Stays in Frontend `localStorage` for MVP)
@@ -19,7 +21,7 @@ Do **not** spend backend time on these for the hackathon MVP — the frontend al
 
 ## 1. P0 — Must-Have for MVP Demo
 
-### 1.1 Attendee QR Pass & Check-in (Attendance)
+### 1.1 Attendee QR Pass & Check-in (Attendance) — Implemented
 
 **What already exists in `openapi.json`:**
 - `GET /api/v1/events/{event_id}/registrations` (`RegistrationAttendeeList` — already returns `checkedInAt`!)
@@ -73,7 +75,7 @@ Do **not** spend backend time on these for the hackathon MVP — the frontend al
 
 ---
 
-### 1.2 Event Staff Roster & Manual Staff Check-in
+### 1.2 Event Staff Roster & Manual Staff Check-in — Implemented
 
 **Product flow:** Attendees are checked in when staff scans their QR pass. **Staff check themselves in manually** with 1 tap ("I'm on-site") when arriving at the venue (and leads can also toggle any staff member manually).
 
@@ -118,7 +120,7 @@ Do **not** spend backend time on these for the hackathon MVP — the frontend al
 
 ---
 
-### 1.3 User Profile Update (`PATCH /api/v1/users/me`)
+### 1.3 User Profile Update (`PATCH /api/v1/users/me`) — Implemented
 
 **What already exists:** `GET /api/v1/users/me` (`UserRead`).
 **What is missing:** Ability for users to edit their display name, language, timezone, and global notification toggle.
@@ -184,7 +186,7 @@ Do **not** spend backend time on these for the hackathon MVP — the frontend al
 
 ---
 
-### 2.2 Post-Event Feedback
+### 2.2 Post-Event Feedback — Implemented
 
 The Home screen displays a **"Share feedback"** CTA for ended events where the user was a registered attendee.
 
@@ -195,15 +197,16 @@ The Home screen displays a **"Share feedback"** CTA for ended events where the u
      ```json
      {
        "overallRating": 5,
-       "venueRating": 4,
-       "sessionRatings": [
-         { "agendaItemId": "uuid", "rating": 5 }
-       ],
+       "organizerRating": 5,
+       "venueRating": "GOOD",
+       "sessionRatings": { "agenda-item-uuid": 5 },
        "comment": "Great workshops and smooth QR check-in!"
      }
      ```
    - **Response (`200 OK`):** Saved feedback object.
    - Also expose `feedbackSubmitted: boolean` on `MyRegistrationRead` (or `GET /api/v1/events/{event_id}/feedback/me` returning `200` / `404`).
+   - The implementation exposes the attendee's own feedback, includes event and organizer ratings, returns public rating aggregates without comments, and restricts written feedback to event managers.
+   - `GET /api/v1/events/{event_id}/feedback/summary` exposes rating aggregates publicly; `GET /api/v1/events/{event_id}/feedback` exposes written comments only to event managers.
 
 ---
 
@@ -218,5 +221,5 @@ The Home screen displays a **"Share feedback"** CTA for ended events where the u
 
 - Frontend mock switch lives in `frontend/src/shared/api/config.ts` (`USE_MOCK_API`).
 - The API base URL is `VITE_API_URL` (default `/api/v1`); authenticated requests use `credentials: "include"`.
-- In live mode, notes and folders remain in browser `localStorage`, and attendance is read-only through the existing paginated registrations endpoint. QR check-in and other writes without backend endpoints are unavailable and must not be presented as successful.
+- In live mode, notes and folders remain in browser `localStorage`; attendee and staff attendance use the live roster/check-in endpoints. Do not present other writes as successful until their corresponding backend endpoints exist.
 - Ensure CORS (`allow_credentials=True`) and `CSRF Origin` allow the frontend dev/demo origin (`http://localhost:5173` and the demo HTTPS domain).

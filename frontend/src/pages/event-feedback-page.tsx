@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { VenueRating } from '@/entities/domain'
 import { useEventDetail, useSubmitFeedback } from '@/features/events/use-events'
-import { USE_MOCK_API } from '@/shared/api/config'
+import { ApiError } from '@/shared/api/client'
 import { formatEventDateSpan, formatTimeInTimezone } from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
 import { Chip } from '@/shared/ui/chip'
@@ -25,6 +25,7 @@ export function EventFeedbackPage() {
   const submitMutation = useSubmitFeedback(slug)
 
   const [overallRating, setOverallRating] = useState(4)
+  const [organizerRating, setOrganizerRating] = useState(4)
   const [venueRating, setVenueRating] = useState<VenueRating | null>('GOOD')
   const [sessionRatings, setSessionRatings] = useState<Record<string, number>>(
     {},
@@ -37,38 +38,29 @@ export function EventFeedbackPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    await submitMutation.mutateAsync({
-      overallRating,
-      venueRating,
-      sessionRatings,
-      comment,
-    })
-    showToast('Thanks for your feedback!', 'success')
-    navigate('/', { replace: true })
+    try {
+      await submitMutation.mutateAsync({
+        overallRating,
+        organizerRating,
+        venueRating,
+        sessionRatings,
+        comment,
+      })
+      showToast('Thanks for your feedback!', 'success')
+      navigate('/', { replace: true })
+    } catch (error) {
+      showToast(
+        error instanceof ApiError
+          ? error.message
+          : 'Could not submit feedback. Please try again.',
+        'error',
+      )
+    }
   }
 
   const dateText = event
     ? formatEventDateSpan(event.startAt, event.endAt, event.timezone)
     : ''
-
-  if (!USE_MOCK_API) {
-    return (
-      <ScreenLayout
-        headerVariant="back"
-        title="Feedback"
-        tabRole="attendee"
-        activeTab={null}
-        eventSlug={slug}
-      >
-        <p
-          role="status"
-          className="mt-4 rounded-[16px] bg-surface p-4 text-[14px] text-muted-foreground"
-        >
-          Feedback submission is not supported by the connected backend yet.
-        </p>
-      </ScreenLayout>
-    )
-  }
 
   return (
     <ScreenLayout
@@ -99,6 +91,19 @@ export function EventFeedbackPage() {
             onChange={setOverallRating}
             size="lg"
             label="Overall event rating"
+            className="mt-3"
+          />
+        </section>
+
+        <section className="flex flex-col items-center rounded-[18px] bg-surface px-4 py-5 text-center">
+          <p className="text-[16px] font-bold text-foreground">
+            How would you rate the organizer?
+          </p>
+          <StarRating
+            value={organizerRating}
+            onChange={setOrganizerRating}
+            size="lg"
+            label="Organizer rating"
             className="mt-3"
           />
         </section>
@@ -152,7 +157,7 @@ export function EventFeedbackPage() {
         )}
 
         <Input
-          label="Anything we should change? (optional)"
+          label="Anything we should change? (only organizers can see this)"
           placeholder="Short note for the organizers"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
