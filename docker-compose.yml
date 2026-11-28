@@ -48,7 +48,10 @@ services:
       - ./backend/src/app:/app/app
       # Keep the container's own venv instead of any host one
       - api_venv:/app/.venv
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # Apply migrations once per container start, then hand the process to
+    # uvicorn. `--reload` restarts only the server child, so migrations are
+    # not re-run on every code change.
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     healthcheck:
       # The Python image has no curl; use the stdlib for a simple liveness probe.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
