@@ -30,9 +30,10 @@ TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("SESSION_SECRET", "test-only-secret")
 
+from app.core.clock import Clock, SystemClock  # noqa: E402
 from app.db.session import get_engine, get_session  # noqa: E402
 from app.main import create_app  # noqa: E402
-from tests.support import HarnessBase  # noqa: E402
+from tests.support import FakeEmailSender, HarnessBase  # noqa: E402
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
@@ -126,10 +127,24 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     await engine.dispose()
 
 
+@pytest.fixture
+def clock() -> Clock:
+    return SystemClock()
+
+
+@pytest.fixture
+def email_sender() -> FakeEmailSender:
+    return FakeEmailSender()
+
+
 @pytest_asyncio.fixture
-async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
+async def client(
+    db_session: AsyncSession,
+    clock: Clock,
+    email_sender: FakeEmailSender,
+) -> AsyncIterator[AsyncClient]:
     """HTTP client that uses the test session inside the application."""
-    app = create_app()
+    app = create_app(clock=clock, email_sender=email_sender)
 
     async def override_get_session() -> AsyncIterator[AsyncSession]:
         yield db_session

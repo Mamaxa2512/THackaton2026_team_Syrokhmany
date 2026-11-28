@@ -5,7 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import api_router
+from app.core.clock import Clock, SystemClock
 from app.core.config import Settings, get_settings
+from app.core.email import EmailSender, SmtpEmailSender
 from app.core.errors import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
@@ -21,7 +23,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     get_engine.cache_clear()
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    clock: Clock | None = None,
+    email_sender: EmailSender | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -29,6 +36,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Event Experience API",
         version="0.1.0",
         lifespan=lifespan,
+    )
+    app.state.settings = settings
+    app.state.clock = clock or SystemClock()
+    app.state.email_sender = email_sender or SmtpEmailSender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        sender=settings.smtp_from,
     )
     register_exception_handlers(app)
     app.include_router(health_router)
