@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     test_database_url: str | None = None
     session_secret: str
 
+    session_ttl_days: int = 30
+    login_code_ttl_minutes: int = 10
+    login_code_max_attempts: int = 5
+
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_from: str = "noreply@example.com"
@@ -27,6 +31,10 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_private_key: str = ""
     vapid_subject: str = "mailto:admin@example.com"
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.app_env != "local"
 
 
 @lru_cache
