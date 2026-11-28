@@ -1,0 +1,1 @@
+# THackaton2026_team_Syrokhmany
