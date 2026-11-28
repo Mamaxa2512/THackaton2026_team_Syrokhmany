@@ -2,6 +2,7 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 import { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import type { ReactNode } from 'react'
+import { ToastProvider } from '@/shared/ui/toast'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,7 +33,7 @@ export function AppProviders({ children }: AppProvidersProps) {
         maxAge: 1000 * 60 * 60 * 24,
       }}
     >
-      {children}
+      <ToastProvider>{children}</ToastProvider>
     </PersistQueryClientProvider>
   )
 }

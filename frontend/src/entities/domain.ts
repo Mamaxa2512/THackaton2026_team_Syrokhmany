@@ -1,5 +1,5 @@
 /**
- * Domain models synchronized with diag.improved.plantuml.
+ * Domain models synchronized with diag.improved.plantuml and prototype-spec.md.
  */
 
 export type Language = 'EN' | 'SK' | 'RU' | 'OTHER'
@@ -22,6 +22,7 @@ export type GlobalRole = 'USER' | 'ADMIN'
 export type UserStatus = 'PENDING' | 'ACTIVE' | 'BLOCKED' | 'DELETED'
 export type OrganizerRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER'
 export type EventRole = 'LEAD' | 'STAFF' | 'VOLUNTEER' | 'SPEAKER'
+export type EventUiRole = 'ORGANIZER' | 'PARTICIPANT'
 
 export type AgendaItemType =
   | 'MAIN_PROGRAM'
@@ -56,6 +57,7 @@ export type RegistrationStatus =
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE'
 export type TaskPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
+export type TaskStickerColor = 'pink' | 'grey' | 'white'
 
 export type NotificationType =
   | 'SLOT_REMINDER'
@@ -70,10 +72,21 @@ export type NotificationType =
 export type NotificationStatus = 'SCHEDULED' | 'SENT' | 'FAILED' | 'CANCELLED'
 export type DeliveryChannel = 'PUSH' | 'EMAIL'
 
+export type UpdateChannelKey =
+  | 'scheduleChanges'
+  | 'reminders'
+  | 'announcements'
+  | 'partnersOffers'
+
 export interface User {
   id: string
   email: string
   name: string | null
+  nickname?: string | null
+  company?: string | null
+  contacts?: string | null
+  avatarUrl?: string | null
+  showNameToAttendees?: boolean
   locale: Language
   timezone: string
   globalRole: GlobalRole
@@ -93,6 +106,8 @@ export interface Venue {
   id: string
   name: string
   address: string
+  city?: string | null
+  hall?: string | null
 }
 
 export interface Room {
@@ -137,8 +152,18 @@ export interface EventSummary {
   timezone: string
   defaultLanguage: Language
   registrationRequired: boolean
+  capacity?: number | null
+  coverUrl?: string | null
   organizer?: Organizer
   venue?: Venue | null
+}
+
+export interface UserEventItem extends EventSummary {
+  role: EventUiRole
+  isRegistered: boolean
+  feedbackSubmitted: boolean
+  registeredCount: number
+  inPlansCount: number
 }
 
 export interface EventPerk {
@@ -172,6 +197,24 @@ export interface AgendaItem {
   speakers?: Array<{ speaker: Speaker; role: SpeakerRole }>
 }
 
+export interface EventDetail extends UserEventItem {
+  tracks: Track[]
+  agenda: AgendaItem[]
+  perks: EventPerk[]
+  team: EventTeamMember[]
+  selectedAgendaItemIds: string[]
+  registrationId?: string | null
+}
+
+export interface EventTeamMember {
+  id: string
+  userId: string
+  name: string
+  email: string
+  roleLabel: string
+  isOwner: boolean
+}
+
 export interface EventRegistration {
   id: string
   eventId: string
@@ -195,6 +238,8 @@ export interface StaffTask {
   priority: TaskPriority
   dueAt: string | null
   assigneeId: string | null
+  assigneeName?: string | null
+  stickerColor?: TaskStickerColor
   createdAt: string
   completedAt: string | null
 }
@@ -207,6 +252,55 @@ export interface ScheduledNotification {
   channel: DeliveryChannel
   sentAt: string | null
   params: Record<string, unknown>
+}
+
+export interface EventUpdateChannelPrefs {
+  scheduleChanges: boolean
+  reminders: boolean
+  announcements: boolean
+  partnersOffers: boolean
+}
+
+export interface EventUpdateMessage {
+  id: string
+  eventId: string
+  channel: UpdateChannelKey
+  title?: string
+  body: string
+  sentAt: string
+  isPartner?: boolean
+}
+
+export interface NoteFolder {
+  id: string
+  eventId: string | null
+  eventSlug: string | null
+  name: string
+  createdAt: string
+  noteCount: number
+}
+
+export interface NoteItem {
+  id: string
+  folderId: string
+  title: string
+  body: string
+  updatedAt: string
+}
+
+export type VenueRating = 'GOOD' | 'OK' | 'POOR'
+
+export interface EventFeedbackPayload {
+  overallRating: number
+  venueRating: VenueRating | null
+  sessionRatings: Record<string, number>
+  comment: string
+}
+
+export interface EventFeedbackRecord extends EventFeedbackPayload {
+  id: string
+  eventId: string
+  submittedAt: string
 }
 
 export type CalendarProvider = 'GOOGLE' | 'MICROSOFT'
