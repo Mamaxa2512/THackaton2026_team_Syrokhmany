@@ -10,6 +10,7 @@ dependencies = [
     "email-validator>=2.4.0",
     "fastapi>=0.165.0",
     "pydantic-settings>=2.16.3",
+    "python-slugify>=9.2.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.55.0",
 ]

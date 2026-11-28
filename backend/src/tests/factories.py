@@ -11,6 +11,8 @@ from app.core.enums import Language
 from app.core.security import hash_code, hash_session_token
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
 from app.events.models import Event, EventPerk, Room, Venue
+from app.organizers.enums import MembershipStatus, OrganizerRole
+from app.organizers.models import Organizer, OrganizerMembership
 from app.users.models import User, UserStatus
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
@@ -47,12 +49,59 @@ async def create_room(session: AsyncSession, venue: Venue, **overrides: Any) -> 
     return await create(session, Room, **values)
 
 
+async def create_organizer(
+    session: AsyncSession,
+    *,
+    name: str = "Telekom Events",
+    slug: str | None = None,
+    **overrides: Any,
+) -> Organizer:
+    values: dict[str, Any] = {
+        "name": name,
+        "slug": slug or f"team-{uuid4().hex[:8]}",
+        "created_at": datetime.now(UTC),
+    }
+    values.update(overrides)
+    return await create(session, Organizer, **values)
+
+
+async def create_membership(
+    session: AsyncSession,
+    organizer: Organizer,
+    user: User,
+    *,
+    role: OrganizerRole = OrganizerRole.OWNER,
+    status: MembershipStatus = MembershipStatus.ACTIVE,
+    since: datetime | None = None,
+) -> OrganizerMembership:
+    return await create(
+        session,
+        OrganizerMembership,
+        organizer_id=organizer.id,
+        user_id=user.id,
+        role=role,
+        status=status,
+        since=since or datetime.now(UTC),
+    )
+
+
 async def create_event(
     session: AsyncSession,
     *,
     venue: Venue | None = None,
+    organizer: Organizer | None = None,
+    created_by: User | None = None,
     **overrides: Any,
 ) -> Event:
+    if created_by is None:
+        created_by = await create_user(
+            session,
+            email=f"creator-{uuid4().hex[:8]}@example.com",
+        )
+    if organizer is None:
+        organizer = await create_organizer(session)
+        await create_membership(session, organizer, created_by)
+
     values: dict[str, Any] = {
         "slug": f"event-{uuid4().hex[:8]}",
         "title": "Test event",
@@ -65,6 +114,8 @@ async def create_event(
         "timezone": "Europe/Berlin",
         "default_language": Language.EN,
         "registration_required": False,
+        "organizer_id": organizer.id,
+        "created_by_id": created_by.id,
     }
     if venue is not None:
         values["venue_id"] = venue.id

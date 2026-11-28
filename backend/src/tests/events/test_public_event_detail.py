@@ -211,3 +211,5 @@ async def test_event_detail_includes_venue(
     assert body["venue"]["name"] == "Telekom Dome"
     assert body["venue"]["address"] == "Friedrich-Ebert-Allee 140, Bonn"
     assert body["description"] == "A test event"
+    assert body["organizer"]["id"] == str(event.organizer_id)
+    assert body["organizer"]["name"] == "Telekom Events"

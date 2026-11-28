@@ -1,17 +1,50 @@
-"""Pydantic schemas for the public event catalog."""
+"""Pydantic schemas for the event catalog, venues and management."""
 
 from datetime import datetime
+from typing import Self
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import AwareDatetime, Field, field_validator, model_validator
 
 from app.core.enums import Language
 from app.core.schemas import CamelModel
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
+from app.organizers.schemas import OrganizerSummary
+
+SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+
+
+def ensure_iana_timezone(value: str) -> str:
+    """Reject strings that are not IANA time zone names."""
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("timezone must be a valid IANA zone") from exc
+    return value
 
 
 class VenueRead(CamelModel):
     id: UUID
     name: str
     address: str
+
+
+class VenueCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    address: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+    @field_validator("name", "address")
+    @classmethod
+    def normalize_spaces(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class VenueList(CamelModel):
+    items: list[VenueRead]
+    total: int
+    limit: int
+    offset: int
 
 
 class EventSummary(CamelModel):
@@ -27,7 +60,63 @@ class EventSummary(CamelModel):
     timezone: str
     default_language: Language
     registration_required: bool
+    organizer: OrganizerSummary
     venue: VenueRead | None
+
+
+class EventCreate(CamelModel):
+    slug: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=160,
+        pattern=SLUG_PATTERN,
+    )
+    title: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    description: str = Field(default="", max_length=10000)
+    type: EventType
+    visibility: EventVisibility = EventVisibility.PRIVATE
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    timezone: str = Field(min_length=1, max_length=64)
+    default_language: Language = Language.EN
+    registration_required: bool = False
+    venue_id: UUID | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return ensure_iana_timezone(value)
+
+    @model_validator(mode="after")
+    def validate_time_range(self) -> Self:
+        if self.end_at <= self.start_at:
+            raise ValueError("endAt must be after startAt")
+        return self
+
+
+class EventUpdate(CamelModel):
+    slug: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=160,
+        pattern=SLUG_PATTERN,
+    )
+    title: str | None = Field(default=None, min_length=1, max_length=200, pattern=r"\S")
+    description: str | None = Field(default=None, max_length=10000)
+    type: EventType | None = None
+    visibility: EventVisibility | None = None
+    start_at: AwareDatetime | None = None
+    end_at: AwareDatetime | None = None
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    default_language: Language | None = None
+    registration_required: bool | None = None
+    venue_id: UUID | None = None
+    status: EventStatus | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        return ensure_iana_timezone(value) if value is not None else None
 
 
 class EventList(CamelModel):

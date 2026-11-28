@@ -3,9 +3,8 @@
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
 
-from app.auth import service
 from app.auth.constants import SESSION_COOKIE_NAME
-from app.auth.dependencies import CurrentUserDep
+from app.auth.dependencies import AuthServiceDep, CurrentUserDep
 from app.auth.schemas import (
     SessionCreate,
     SessionRead,
@@ -17,7 +16,6 @@ from app.core.dependencies import (
     ClockDep,
     EmailSenderDep,
     RateLimiterDep,
-    SessionDep,
     SettingsDep,
 )
 from app.users.schemas import UserRead
@@ -34,14 +32,13 @@ me_router = APIRouter(prefix="/users", tags=["users"])
 async def create_verification_code(
     payload: VerificationCodeCreate,
     request: Request,
-    session: SessionDep,
+    auth_service: AuthServiceDep,
     clock: ClockDep,
     sender: EmailSenderDep,
     limiter: RateLimiterDep,
     settings: SettingsDep,
 ) -> VerificationCodeRead:
-    expires_at = await service.request_login_code(
-        session,
+    expires_at = await auth_service.request_login_code(
         email=str(payload.email),
         ip=request.client.host if request.client else None,
         clock=clock,
@@ -61,13 +58,12 @@ async def create_session(
     payload: SessionCreate,
     request: Request,
     response: Response,
-    session: SessionDep,
+    auth_service: AuthServiceDep,
     clock: ClockDep,
     limiter: RateLimiterDep,
     settings: SettingsDep,
 ) -> SessionRead | JSONResponse:
-    result = await service.create_session(
-        session,
+    result = await auth_service.create_session(
         email=str(payload.email),
         code=payload.code,
         clock=clock,
@@ -99,13 +95,13 @@ async def create_session(
 async def delete_current_session(
     request: Request,
     response: Response,
-    session: SessionDep,
+    auth_service: AuthServiceDep,
     clock: ClockDep,
     settings: SettingsDep,
 ) -> None:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if token is not None:
-        await service.revoke_current_session(session, token=token, now=clock.now())
+        await auth_service.revoke_current_session(token=token, now=clock.now())
     response.delete_cookie(
         SESSION_COOKIE_NAME,
         path="/",
@@ -119,11 +115,11 @@ async def delete_current_session(
 async def delete_all_sessions(
     user: CurrentUserDep,
     response: Response,
-    session: SessionDep,
+    auth_service: AuthServiceDep,
     clock: ClockDep,
     settings: SettingsDep,
 ) -> None:
-    await service.revoke_all_sessions(session, user_id=user.id, now=clock.now())
+    await auth_service.revoke_all_sessions(user_id=user.id, now=clock.now())
     response.delete_cookie(
         SESSION_COOKIE_NAME,
         path="/",

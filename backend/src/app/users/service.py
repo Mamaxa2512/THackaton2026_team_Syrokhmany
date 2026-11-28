@@ -7,54 +7,55 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Forbidden
-from app.users import repository
 from app.users.models import User, UserStatus
+from app.users.repository import UserRepository
 from app.users.schemas import UserRead
 
 
-def normalize_email(email: str) -> str:
-    return email.strip().lower()
+class UserService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repository = UserRepository(session)
 
+    @staticmethod
+    def normalize_email(email: str) -> str:
+        return email.strip().lower()
 
-async def get_by_email(session: AsyncSession, email: str) -> User | None:
-    return await repository.find_by_email(session, normalize_email(email))
+    async def get_by_email(self, email: str) -> User | None:
+        return await self._repository.find_by_email(self.normalize_email(email))
 
+    async def get_or_create_pending(self, email: str) -> User:
+        normalized = self.normalize_email(email)
+        user = await self._repository.find_by_email(normalized)
+        if user is None:
+            user = await self._repository.create(normalized)
+        return user
 
-async def get_or_create_pending(session: AsyncSession, email: str) -> User:
-    normalized = normalize_email(email)
-    user = await repository.find_by_email(session, normalized)
-    if user is None:
-        user = await repository.create(session, normalized)
-    return user
+    async def get_for_session(self, user_id: UUID) -> UserRead | None:
+        user = await self._repository.find_by_id(user_id)
+        if user is None or user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+            return None
+        return UserRead.model_validate(user)
 
+    async def mark_signed_in(self, user: User, now: datetime) -> None:
+        if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+            return
+        user.status = UserStatus.ACTIVE
+        if user.email_verified_at is None:
+            user.email_verified_at = now
+        user.last_login_at = now
+        await self._session.flush()
 
-async def get_for_session(session: AsyncSession, user_id: UUID) -> UserRead | None:
-    user = await repository.find_by_id(session, user_id)
-    if user is None or user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
-        return None
-    return UserRead.model_validate(user)
-
-
-async def mark_signed_in(session: AsyncSession, user: User, now: datetime) -> None:
-    if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
-        return
-    user.status = UserStatus.ACTIVE
-    if user.email_verified_at is None:
-        user.email_verified_at = now
-    user.last_login_at = now
-    await session.flush()
-
-
-async def get_invitation_recipient(session: AsyncSession, email: str) -> UserRead:
-    """Resolve an invitation recipient without exposing ORM across domains."""
-    try:
-        async with session.begin_nested():
-            user = await get_or_create_pending(session, email)
-    except IntegrityError:
-        existing = await repository.find_by_email(session, normalize_email(email))
-        if existing is None:
-            raise
-        user = existing
-    if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
-        raise Forbidden("This user cannot be invited", code="recipient_unavailable")
-    return UserRead.model_validate(user)
+    async def get_invitation_recipient(self, email: str) -> UserRead:
+        """Resolve an invitation recipient without exposing ORM across domains."""
+        try:
+            async with self._session.begin_nested():
+                user = await self.get_or_create_pending(email)
+        except IntegrityError:
+            existing = await self._repository.find_by_email(self.normalize_email(email))
+            if existing is None:
+                raise
+            user = existing
+        if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+            raise Forbidden("This user cannot be invited", code="recipient_unavailable")
+        return UserRead.model_validate(user)

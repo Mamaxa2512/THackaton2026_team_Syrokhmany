@@ -1,6 +1,7 @@
 """SQLAlchemy models: `Event`, `Venue`, `Room`, `EventPerk`."""
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -25,11 +27,15 @@ from app.core.enums import Language
 from app.db.base import Base
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
 
+if TYPE_CHECKING:
+    from app.organizers.models import Organizer
+
 
 class Venue(Base):
     """A physical place that hosts events and contains rooms."""
 
     __tablename__ = "venues"
+    __table_args__ = (UniqueConstraint("name", "address", name="uq_venues_name_address"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(200))
@@ -111,12 +117,23 @@ class Event(Base):
         default=False,
         server_default=text("false"),
     )
+    organizer_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizers.id", ondelete="RESTRICT"),
+        index=True,
+    )
+    created_by_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
+    )
     venue_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("venues.id", ondelete="SET NULL"),
         index=True,
         nullable=True,
     )
 
+    # The target is imported only for type checking; SQLAlchemy resolves the
+    # string name through its registry at runtime.
+    organizer: Mapped["Organizer"] = relationship("Organizer", lazy="raise")  # noqa: UP037
     venue: Mapped[Venue | None] = relationship(back_populates="events", lazy="raise")
 
 
