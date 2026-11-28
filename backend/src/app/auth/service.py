@@ -7,13 +7,14 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.emails import login_code_message
+from app.auth.emails import login_code_message, password_reset_message
+from app.auth.exceptions import InvalidCode
 from app.auth.models import AuthTokenPurpose
 from app.auth.repository import AuthRepository
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.email import EmailSender
-from app.core.errors import Unauthorized
+from app.core.errors import RateLimited, Unauthorized
 from app.core.ratelimit import (
     CODE_PER_EMAIL,
     CODE_PER_IP,
@@ -27,7 +28,7 @@ from app.core.security import (
     hash_code,
     hash_session_token,
 )
-from app.users.models import UserStatus
+from app.users.models import User, UserStatus
 from app.users.schemas import UserRead
 from app.users.service import UserService
 
@@ -38,6 +39,7 @@ LOGIN_CODE_LENGTH = 8
 INVALID_CODE = (400, "invalid_code", "The code is invalid or expired.")
 TOO_MANY_ATTEMPTS = (429, "too_many_attempts", "Too many attempts. Request a new code.")
 ACCOUNT_UNAVAILABLE = (403, "account_unavailable", "This account cannot sign in.")
+INVALID_CREDENTIALS = (401, "invalid_credentials", "Invalid email or password.")
 
 
 @dataclass(frozen=True)
@@ -112,22 +114,85 @@ class AuthService:
 
         return expires_at
 
+    async def request_password_reset_code(
+        self,
+        *,
+        email: str,
+        ip: str | None,
+        clock: Clock,
+        sender: EmailSender,
+        limiter: RateLimiter,
+        settings: Settings,
+    ) -> datetime:
+        """Issue a reset code when the account exists; the response never reveals which."""
+        normalized_email = self._users.normalize_email(email)
+        limiter.check(key=f"reset:email:{normalized_email}", rule=CODE_PER_EMAIL)
+        limiter.check(key=f"reset:ip:{ip or 'unknown'}", rule=CODE_PER_IP)
+
+        now = clock.now()
+        expires_at = now + timedelta(minutes=settings.login_code_ttl_minutes)
+        user = await self._users.get_by_email(normalized_email)
+        if user is None or user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+            return expires_at
+
+        await self._repository.invalidate_pending_tokens(
+            user.id, AuthTokenPurpose.RESET_PASSWORD, now
+        )
+        code = generate_numeric_code(LOGIN_CODE_LENGTH)
+        await self._repository.create_token(
+            user_id=user.id,
+            purpose=AuthTokenPurpose.RESET_PASSWORD,
+            token_hash=hash_code(code, settings.session_secret),
+            expires_at=expires_at,
+        )
+        try:
+            await sender.send(
+                password_reset_message(
+                    to=user.email,
+                    code=code,
+                    ttl_minutes=settings.login_code_ttl_minutes,
+                    locale=user.locale,
+                    name=user.name,
+                )
+            )
+        except Exception:
+            # Never reveal delivery problems: the response must stay identical.
+            logger.exception("failed to send a password reset code")
+
+        return expires_at
+
     async def create_session(
         self,
         *,
         email: str,
-        code: str,
         clock: Clock,
         limiter: RateLimiter,
         settings: Settings,
         user_agent: str | None,
         ip: str | None,
+        code: str | None = None,
+        password: str | None = None,
         current_token: str | None = None,
     ) -> SessionResult:
         normalized_email = self._users.normalize_email(email)
         limiter.check(key=f"session:email:{normalized_email}", rule=SESSION_PER_EMAIL)
 
         now = clock.now()
+        if password is not None:
+            user = await self._users.authenticate_with_password(normalized_email, password)
+            if user is None:
+                return self._rejected(INVALID_CREDENTIALS)
+            if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+                return self._rejected(ACCOUNT_UNAVAILABLE)
+            return await self._issue_session(
+                user,
+                now=now,
+                settings=settings,
+                user_agent=user_agent,
+                ip=ip,
+                current_token=current_token,
+            )
+
         user = await self._users.get_by_email(normalized_email)
         if user is None:
             return self._rejected(INVALID_CODE)
@@ -144,6 +209,7 @@ class AuthService:
         if token.attempts >= settings.login_code_max_attempts:
             return self._rejected(TOO_MANY_ATTEMPTS)
 
+        assert code is not None
         if not codes_match(code, token.token_hash, settings.session_secret):
             # The transaction commits this counter, so attempts cannot be reset
             # by simply retrying.
@@ -154,6 +220,25 @@ class AuthService:
             return self._rejected(INVALID_CODE)
 
         token.used_at = now
+        return await self._issue_session(
+            user,
+            now=now,
+            settings=settings,
+            user_agent=user_agent,
+            ip=ip,
+            current_token=current_token,
+        )
+
+    async def _issue_session(
+        self,
+        user: User,
+        *,
+        now: datetime,
+        settings: Settings,
+        user_agent: str | None,
+        ip: str | None,
+        current_token: str | None,
+    ) -> SessionIssued:
         if current_token is not None:
             previous = await self._repository.find_session_by_hash(
                 hash_session_token(current_token)
@@ -177,6 +262,46 @@ class AuthService:
             token=session_token,
             expires_at=expires_at,
         )
+
+    async def reset_password(
+        self,
+        *,
+        email: str,
+        code: str,
+        new_password: str,
+        now: datetime,
+        settings: Settings,
+    ) -> None:
+        normalized_email = self._users.normalize_email(email)
+        user = await self._users.get_by_email(normalized_email)
+        if user is None or user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+            raise InvalidCode()
+
+        token = await self._repository.find_active_token(
+            user_id=user.id,
+            purpose=AuthTokenPurpose.RESET_PASSWORD,
+            now=now,
+        )
+        if token is None:
+            raise InvalidCode()
+        if token.attempts >= settings.login_code_max_attempts:
+            raise RateLimited("Too many attempts. Request a new code.", code="too_many_attempts")
+
+        if not codes_match(code, token.token_hash, settings.session_secret):
+            token.attempts += 1
+            await self._session.flush()
+            if token.attempts >= settings.login_code_max_attempts:
+                raise RateLimited(
+                    "Too many attempts. Request a new code.",
+                    code="too_many_attempts",
+                )
+            raise InvalidCode()
+
+        await self._repository.invalidate_pending_tokens(
+            user.id, AuthTokenPurpose.RESET_PASSWORD, now
+        )
+        await self._users.reset_password(user.id, new_password)
+        await self._repository.revoke_all_sessions(user.id, now)
 
     async def resolve_session(self, *, token: str, now: datetime) -> UserRead:
         record = await self._repository.find_active_session(
