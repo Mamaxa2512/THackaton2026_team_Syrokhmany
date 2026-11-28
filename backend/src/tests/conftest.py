@@ -189,6 +189,7 @@ async def client(
     db_session: AsyncSession,
     clock: Clock,
     email_sender: FakeEmailSender,
+    web_push_sender: FakeWebPushSender,
     calendar_providers: CalendarProviders | None,
 ) -> AsyncIterator[AsyncClient]:
     """HTTP client that uses the test session inside the application."""
@@ -199,6 +200,7 @@ async def client(
     async with _http_client(
         clock=clock,
         email_sender=email_sender,
+        web_push_sender=web_push_sender,
         calendar_providers=calendar_providers,
         override_get_session=override_get_session,
     ) as http_client:
@@ -210,6 +212,7 @@ async def transactional_client(
     db_session: AsyncSession,
     clock: Clock,
     email_sender: FakeEmailSender,
+    web_push_sender: FakeWebPushSender,
     calendar_providers: CalendarProviders | None,
 ) -> AsyncIterator[AsyncClient]:
     """Client whose requests commit or roll back inside the test transaction.
@@ -226,6 +229,7 @@ async def transactional_client(
     async with _http_client(
         clock=clock,
         email_sender=email_sender,
+        web_push_sender=web_push_sender,
         calendar_providers=calendar_providers,
         override_get_session=override_get_session,
     ) as http_client:
