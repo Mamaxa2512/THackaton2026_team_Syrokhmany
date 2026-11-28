@@ -7,11 +7,17 @@ through the agenda service so the dependency direction stays one-way.
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.participation.enums import RegistrationStatus
 from app.participation.models import AgendaSelection, EventRegistration
+
+ATTENDEE_STATUSES = (
+    RegistrationStatus.CONFIRMED,
+    RegistrationStatus.ATTENDED,
+    RegistrationStatus.NO_SHOW,
+)
 
 
 class ParticipationRepository:
@@ -46,6 +52,59 @@ class ParticipationRepository:
         self._session.add(registration)
         await self._session.flush()
         return registration
+
+    async def list_user_registrations(
+        self,
+        user_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[EventRegistration], int]:
+        conditions: list[ColumnElement[bool]] = [EventRegistration.user_id == user_id]
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventRegistration).where(*conditions)
+        )
+        registrations = (
+            await self._session.scalars(
+                select(EventRegistration)
+                .where(*conditions)
+                .order_by(
+                    EventRegistration.created_at.desc(),
+                    EventRegistration.id.desc(),
+                )
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return registrations, total or 0
+
+    async def list_event_registrations(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[EventRegistration], int]:
+        conditions: list[ColumnElement[bool]] = [
+            EventRegistration.event_id == event_id,
+            EventRegistration.status.in_(ATTENDEE_STATUSES),
+        ]
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventRegistration).where(*conditions)
+        )
+        registrations = (
+            await self._session.scalars(
+                select(EventRegistration)
+                .where(*conditions)
+                .order_by(
+                    EventRegistration.created_at.asc(),
+                    EventRegistration.id.asc(),
+                )
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return registrations, total or 0
 
     async def list_registered_user_ids(
         self,

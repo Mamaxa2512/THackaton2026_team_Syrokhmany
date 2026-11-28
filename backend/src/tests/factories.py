@@ -17,8 +17,8 @@ from app.notifications.enums import (
     NotificationType,
 )
 from app.notifications.models import ScheduledNotification
-from app.organizers.enums import MembershipStatus, OrganizerRole
-from app.organizers.models import Organizer, OrganizerMembership
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole
+from app.organizers.models import EventStaff, Organizer, OrganizerMembership
 from app.participation.enums import RegistrationStatus
 from app.participation.models import AgendaSelection, EventRegistration
 from app.users.models import User, UserStatus
@@ -90,6 +90,24 @@ async def create_membership(
         user_id=user.id,
         role=role,
         status=status,
+        since=since or datetime.now(UTC),
+    )
+
+
+async def create_event_staff(
+    session: AsyncSession,
+    event: Event,
+    user: User,
+    *,
+    role: EventRole = EventRole.STAFF,
+    since: datetime | None = None,
+) -> EventStaff:
+    return await create(
+        session,
+        EventStaff,
+        event_id=event.id,
+        user_id=user.id,
+        role=role,
         since=since or datetime.now(UTC),
     )
 

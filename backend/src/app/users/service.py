@@ -53,6 +53,11 @@ class UserService:
             raise NotFound("User not found")
         return UserRead.model_validate(user)
 
+    async def list_users(self, user_ids: Sequence[UUID]) -> list[UserRead]:
+        """Return users by id; missing rows are skipped."""
+        users = await self._repository.find_many_by_ids(user_ids)
+        return [UserRead.model_validate(user) for user in users]
+
     async def list_notifiable_users(
         self,
         user_ids: Sequence[UUID],

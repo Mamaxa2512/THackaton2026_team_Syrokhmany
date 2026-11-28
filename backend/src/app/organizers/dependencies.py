@@ -8,8 +8,8 @@ from fastapi import Depends
 
 from app.auth.dependencies import CurrentUserDep
 from app.core.dependencies import SessionDep
-from app.organizers.enums import OrganizerRole
-from app.organizers.schemas import MemberRead
+from app.organizers.enums import EventRole, OrganizerRole
+from app.organizers.schemas import EventStaffRead, MemberRead
 from app.organizers.service import OrganizerService
 
 
@@ -31,3 +31,23 @@ def require_org_role(
         return await organizer_service.require_role(organizer_id, user, frozenset(roles))
 
     return dependency
+
+
+def require_event_role(
+    *roles: EventRole,
+) -> Callable[..., Coroutine[Any, Any, EventStaffRead]]:
+    async def dependency(
+        event_id: UUID,
+        organizer_service: OrganizerServiceDep,
+        user: CurrentUserDep,
+    ) -> EventStaffRead:
+        return await organizer_service.require_event_role(event_id, user, frozenset(roles))
+
+    return dependency
+
+
+EventStaffDep = Annotated[
+    EventStaffRead,
+    Depends(require_event_role(EventRole.LEAD, EventRole.STAFF)),
+]
+EventLeadDep = Annotated[EventStaffRead, Depends(require_event_role(EventRole.LEAD))]

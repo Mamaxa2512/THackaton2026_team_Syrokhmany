@@ -1,5 +1,6 @@
 """Use cases for the public catalog, venues and organizer-owned events."""
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -97,6 +98,11 @@ class EventService:
         if event is None:
             raise NotFound("Event not found")
         return self._to_summary(event)
+
+    async def list_event_summaries(self, event_ids: Sequence[UUID]) -> dict[UUID, EventSummary]:
+        """Return catalog views of several events, keyed by id."""
+        events = await self._repository.list_events_by_ids(event_ids)
+        return {event.id: self._to_summary(event) for event in events}
 
     async def get_published_event_summary(self, event_id: UUID) -> EventSummary:
         """Return an event that can accept registrations and notifications."""
