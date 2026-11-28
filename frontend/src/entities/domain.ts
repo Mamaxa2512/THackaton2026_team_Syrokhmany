@@ -1,5 +1,5 @@
 /**
- * Domain models synchronized with diag.improved.plantuml and prototype-spec.md.
+ * Domain models synchronized with diag.improved.plantuml, openapi.json, and prototype-spec.md.
  */
 
 export type Language = 'EN' | 'SK' | 'RU' | 'OTHER'
@@ -163,6 +163,9 @@ export interface UserEventItem extends EventSummary {
   isRegistered: boolean
   feedbackSubmitted: boolean
   registeredCount: number | null
+  checkedInCount?: number | null
+  staffCount?: number | null
+  staffCheckedInCount?: number | null
   inPlansCount: number | null
 }
 
@@ -204,6 +207,8 @@ export interface EventDetail extends UserEventItem {
   team: EventTeamMember[]
   selectedAgendaItemIds: string[]
   registrationId?: string | null
+  myCheckedInAt?: string | null
+  myPassCode?: string | null
 }
 
 export interface EventTeamMember {
@@ -213,6 +218,35 @@ export interface EventTeamMember {
   email: string
   roleLabel: string
   isOwner: boolean
+  checkedInAt?: string | null
+  passCode?: string
+}
+
+export type AttendancePersonRole = 'ATTENDEE' | 'STAFF'
+
+export interface EventAttendeeRecord {
+  registrationId: string
+  eventId: string
+  userId: string
+  name: string
+  email: string
+  company?: string | null
+  role: AttendancePersonRole
+  roleLabel?: string
+  status: RegistrationStatus
+  passCode: string
+  createdAt: string
+  checkedInAt: string | null
+}
+
+export interface AttendanceSummary {
+  eventId: string
+  eventSlug: string
+  attendeesRegistered: number
+  attendeesCheckedIn: number
+  staffTotal: number
+  staffCheckedIn: number
+  records: EventAttendeeRecord[]
 }
 
 export interface EventRegistration {
@@ -278,6 +312,7 @@ export interface NoteFolder {
   name: string
   createdAt: string
   noteCount: number
+  position?: number
 }
 
 export interface NoteItem {
@@ -286,6 +321,7 @@ export interface NoteItem {
   title: string
   body: string
   updatedAt: string
+  position?: number
 }
 
 export type VenueRating = 'GOOD' | 'OK' | 'POOR'

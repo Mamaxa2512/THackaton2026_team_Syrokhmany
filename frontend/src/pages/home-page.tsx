@@ -6,6 +6,7 @@ import { useMyEvents } from '@/features/events/use-events'
 import { getEventPhase } from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
 import { EventCard } from '@/shared/ui/event-card'
+import { PwaInstallBanner } from '@/shared/ui/pwa-install-banner'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
 
 export function HomePage() {
@@ -44,6 +45,8 @@ export function HomePage() {
             </button>
           )}
         </div>
+
+        <PwaInstallBanner />
 
         <div className="space-y-3">
           <Button

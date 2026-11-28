@@ -1,7 +1,11 @@
-import { AlertCircle, Check, Eye } from 'lucide-react'
+import { AlertCircle, Check, ChevronRight, Eye, QrCode, Users } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useEventDetail, useEventTasks } from '@/features/events/use-events'
+import {
+  useEventAttendance,
+  useEventDetail,
+  useEventTasks,
+} from '@/features/events/use-events'
 import { getEventPhase } from '@/shared/lib/date'
 import { RoleBadge } from '@/shared/ui/role-badge'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
@@ -11,6 +15,7 @@ export function OrganizerOverviewPage() {
   const navigate = useNavigate()
   const { data: event, isPending } = useEventDetail(slug)
   const { data: tasks = [] } = useEventTasks(slug)
+  const { data: attendance } = useEventAttendance(slug)
   const [nowMs] = useState(() => Date.now())
 
   if (isPending || !event) {
@@ -69,7 +74,10 @@ export function OrganizerOverviewPage() {
     },
     {
       id: 'keynote',
-      ok: hasKeynoteSpeaker && event.status === 'PUBLISHED' && overdueOrBlocked.length === 0,
+      ok:
+        hasKeynoteSpeaker &&
+        event.status === 'PUBLISHED' &&
+        overdueOrBlocked.length === 0,
       label:
         hasKeynoteSpeaker && overdueOrBlocked.length === 0
           ? 'Keynote speaker confirmed'
@@ -90,6 +98,17 @@ export function OrganizerOverviewPage() {
   const doneCount = checklist.filter((c) => c.ok).length
   const readinessPct = Math.round((doneCount / checklist.length) * 100)
   const phase = getEventPhase(event.startAt, event.endAt)
+
+  const checkedInCount =
+    attendance?.attendeesCheckedIn ?? event.checkedInCount ?? 0
+  const registeredCount =
+    attendance?.attendeesRegistered ?? event.registeredCount
+  const staffCheckedIn =
+    attendance?.staffCheckedIn ?? event.staffCheckedInCount ?? 0
+  const staffTotal = attendance?.staffTotal ?? event.team.length
+  const attendancePct = registeredCount
+    ? Math.round((checkedInCount / registeredCount) * 100)
+    : 0
 
   const handleAttendeePreview = () => {
     navigate(
@@ -113,7 +132,7 @@ export function OrganizerOverviewPage() {
           <button
             type="button"
             onClick={handleAttendeePreview}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-surface px-3 text-[12px] font-semibold text-foreground hover:bg-surface-strong"
+            className="glass-panel inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-foreground transition-all hover:bg-white active:scale-95"
           >
             <Eye className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             Attendee view
@@ -124,7 +143,68 @@ export function OrganizerOverviewPage() {
           Overview
         </h2>
 
-        <section className="rounded-[18px] bg-surface p-4">
+        <button
+          type="button"
+          onClick={() => navigate(`/organizer/events/${event.slug}/attendance`)}
+          className="card-elevated block w-full cursor-pointer rounded-[18px] border border-black/[0.045] bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 active:scale-[0.99]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] bg-primary-soft text-primary">
+                <QrCode className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-[16px] font-bold text-foreground">
+                  Attendance & QR Check-in
+                </h3>
+                <p className="text-[12px] text-muted-foreground">
+                  Attendees & staff on-site control
+                </p>
+              </div>
+            </div>
+            <ChevronRight
+              className="h-5 w-5 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+            <div className="rounded-[12px] bg-background/80 p-3">
+              <div className="flex items-center justify-between text-[12px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Attendees
+                </span>
+                <span className="font-bold text-primary">{attendancePct}%</span>
+              </div>
+              <p className="mt-1 text-[18px] font-bold text-foreground">
+                {checkedInCount}{' '}
+                <span className="text-[13px] font-normal text-muted-foreground">
+                  / {registeredCount}
+                </span>
+              </p>
+            </div>
+
+            <div className="rounded-[12px] bg-background/80 p-3">
+              <div className="flex items-center justify-between text-[12px] text-muted-foreground">
+                <span>Staff on-site</span>
+                <span className="font-bold text-[#15803D]">
+                  {staffTotal
+                    ? `${Math.round((staffCheckedIn / staffTotal) * 100)}%`
+                    : '0%'}
+                </span>
+              </div>
+              <p className="mt-1 text-[18px] font-bold text-foreground">
+                {staffCheckedIn}{' '}
+                <span className="text-[13px] font-normal text-muted-foreground">
+                  / {staffTotal}
+                </span>
+              </p>
+            </div>
+          </div>
+        </button>
+
+        <section className="card-elevated rounded-[18px] border border-black/[0.045] bg-surface p-4">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[17px] font-bold text-foreground">
               Event readiness
@@ -139,7 +219,7 @@ export function OrganizerOverviewPage() {
             aria-valuenow={readinessPct}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E5E5EA]"
+            className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
           >
             <div
               className="h-full rounded-full bg-primary transition-all"
@@ -153,7 +233,7 @@ export function OrganizerOverviewPage() {
                 <button
                   type="button"
                   onClick={() => navigate(item.to)}
-                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg py-0.5 text-left text-[15px] text-foreground hover:text-primary"
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg py-0.5 text-left text-[15px] text-foreground transition-colors hover:text-primary"
                 >
                   {item.ok ? (
                     <Check
@@ -179,29 +259,27 @@ export function OrganizerOverviewPage() {
           aria-label="Event metrics"
           className="grid grid-cols-3 gap-2.5"
         >
-          <div className="rounded-[16px] bg-surface p-4">
-            <p className="text-[26px] leading-none font-bold tracking-tight text-foreground">
+          <div className="card-elevated rounded-[16px] border border-black/[0.045] bg-surface p-4">
+            <p className="text-[24px] leading-none font-bold tracking-tight text-foreground">
               {event.registeredCount ?? '—'}
             </p>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">
-              registered
-            </p>
+            <p className="mt-1.5 text-[12px] text-muted-foreground">registered</p>
           </div>
-          <div className="rounded-[16px] bg-surface p-4">
-            <p className="text-[26px] leading-none font-bold tracking-tight text-foreground">
+          <div className="card-elevated rounded-[16px] border border-black/[0.045] bg-surface p-4">
+            <p className="text-[24px] leading-none font-bold tracking-tight text-foreground">
               {event.inPlansCount ?? '—'}
             </p>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">in plans</p>
+            <p className="mt-1.5 text-[12px] text-muted-foreground">in plans</p>
           </div>
           <button
             type="button"
             onClick={() => navigate(`/organizer/events/${event.slug}/tasks`)}
-            className="cursor-pointer rounded-[16px] bg-surface p-4 text-left transition-colors hover:bg-surface-strong/70"
+            className="card-elevated cursor-pointer rounded-[16px] border border-black/[0.045] bg-surface p-4 text-left transition-all hover:-translate-y-0.5 active:scale-[0.98]"
           >
-            <p className="text-[26px] leading-none font-bold tracking-tight text-foreground">
+            <p className="text-[24px] leading-none font-bold tracking-tight text-foreground">
               {openTasks.length}
             </p>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">
+            <p className="mt-1.5 text-[12px] text-muted-foreground">
               open tasks
             </p>
           </button>
