@@ -15,6 +15,8 @@ export function useCurrentUser() {
   return useQuery({
     queryKey: currentUserKey,
     queryFn: getCurrentUser,
+    staleTime: 0,
+    retry: false,
   })
 }
 
@@ -30,8 +32,10 @@ export function useSignInWithCode() {
   return useMutation({
     mutationFn: ({ email, code }: { email: string; code: string }) =>
       signInWithCode(email, code),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      await queryClient.cancelQueries()
       queryClient.setQueryData(currentUserKey, user)
+      await queryClient.resetQueries({ predicate: (query) => query.queryKey[0] !== 'auth' })
     },
   })
 }
@@ -41,8 +45,10 @@ export function useSignInWithPassword() {
   return useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) =>
       signInWithPassword(email, password),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      await queryClient.cancelQueries()
       queryClient.setQueryData(currentUserKey, user)
+      await queryClient.resetQueries({ predicate: (query) => query.queryKey[0] !== 'auth' })
     },
   })
 }
@@ -51,8 +57,10 @@ export function useSignOut() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: signOut,
-    onSuccess: () => {
+    onSuccess: async () => {
+      await queryClient.cancelQueries()
       queryClient.setQueryData(currentUserKey, null)
+      await queryClient.resetQueries({ predicate: (query) => query.queryKey[0] !== 'auth' })
     },
   })
 }

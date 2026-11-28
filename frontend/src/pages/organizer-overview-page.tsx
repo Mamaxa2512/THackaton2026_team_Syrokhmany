@@ -259,23 +259,15 @@ export function OrganizerOverviewPage() {
           aria-label="Event metrics"
           className="grid grid-cols-3 gap-2.5"
         >
-          <button
-            type="button"
-            onClick={() =>
-              navigate(`/organizer/events/${event.slug}/attendance`)
-            }
-            className="card-elevated cursor-pointer rounded-[16px] border border-black/[0.045] bg-surface p-4 text-left transition-all hover:-translate-y-0.5 active:scale-[0.98]"
-          >
-            <p className="text-[24px] leading-none font-bold tracking-tight text-foreground">
-              {checkedInCount}
-            </p>
-            <p className="mt-1.5 text-[12px] text-muted-foreground">
-              checked in
-            </p>
-          </button>
           <div className="card-elevated rounded-[16px] border border-black/[0.045] bg-surface p-4">
             <p className="text-[24px] leading-none font-bold tracking-tight text-foreground">
-              {event.inPlansCount}
+              {event.registeredCount ?? '—'}
+            </p>
+            <p className="mt-1.5 text-[12px] text-muted-foreground">registered</p>
+          </div>
+          <div className="card-elevated rounded-[16px] border border-black/[0.045] bg-surface p-4">
+            <p className="text-[24px] leading-none font-bold tracking-tight text-foreground">
+              {event.inPlansCount ?? '—'}
             </p>
             <p className="mt-1.5 text-[12px] text-muted-foreground">in plans</p>
           </div>

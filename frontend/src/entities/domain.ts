@@ -162,11 +162,11 @@ export interface UserEventItem extends EventSummary {
   role: EventUiRole
   isRegistered: boolean
   feedbackSubmitted: boolean
-  registeredCount: number
-  checkedInCount?: number
-  staffCount?: number
-  staffCheckedInCount?: number
-  inPlansCount: number
+  registeredCount: number | null
+  checkedInCount?: number | null
+  staffCount?: number | null
+  staffCheckedInCount?: number | null
+  inPlansCount: number | null
 }
 
 export interface EventPerk {

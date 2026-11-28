@@ -2,6 +2,7 @@ import type { Language, User } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
+import { apiMessages } from '@/shared/i18n/api'
 import { getUserTimezone } from '@/shared/lib/date'
 
 export interface VerificationCodeResponse {
@@ -102,11 +103,11 @@ export async function signInWithCode(
     return user
   }
 
-  await apiRequest('/auth/sessions', {
+  const session = await apiRequest<{ user: User; expiresAt: string }>('/auth/sessions', {
     method: 'POST',
     body: { email, code },
   })
-  return apiRequest<User>('/users/me')
+  return session.user
 }
 
 export async function signInWithPassword(
@@ -140,11 +141,11 @@ export async function signInWithPassword(
     return user
   }
 
-  await apiRequest('/auth/sessions', {
+  const session = await apiRequest<{ user: User; expiresAt: string }>('/auth/sessions', {
     method: 'POST',
     body: { email, password },
   })
-  return apiRequest<User>('/users/me')
+  return session.user
 }
 
 export async function signOut(): Promise<void> {
@@ -177,8 +178,5 @@ export async function updateProfile(
     return db.currentUser
   }
 
-  return apiRequest<User>('/users/me', {
-    method: 'PATCH',
-    body: payload,
-  })
+  throw new ApiError(501, 'PROFILE_UPDATE_UNAVAILABLE', apiMessages.profileUnavailable)
 }

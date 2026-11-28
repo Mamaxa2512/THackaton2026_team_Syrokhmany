@@ -82,7 +82,7 @@ export function OrganizerSettingsPage() {
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Capacity</span>
               <span className="font-semibold text-foreground">
-                {event?.capacity ?? 800}
+                {event?.capacity ?? '—'}
               </span>
             </div>
           </div>

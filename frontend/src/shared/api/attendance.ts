@@ -40,18 +40,19 @@ function buildAttendanceSummary(
   const sampleCheckedAttendees = attendeeRecords.filter(
     (r) => r.checkedInAt !== null,
   ).length
+  const attendeesRegistered = event.registeredCount ?? attendeeRecords.length
 
   // Combine aggregate event baseline with live mock list deltas so numbers stay realistic
   const baselineChecked = event.checkedInCount ?? sampleCheckedAttendees
   const attendeesCheckedIn = Math.min(
-    event.registeredCount,
+    attendeesRegistered,
     Math.max(sampleCheckedAttendees, baselineChecked),
   )
 
   return {
     eventId: event.id,
     eventSlug: event.slug,
-    attendeesRegistered: event.registeredCount,
+    attendeesRegistered,
     attendeesCheckedIn,
     staffTotal: Math.max(event.team.length, staffRecords.length),
     staffCheckedIn,
@@ -164,8 +165,11 @@ export async function checkInParticipant(
       record.status = 'ATTENDED'
 
       if (record.role === 'ATTENDEE') {
+        const attendeeCount =
+          event.registeredCount ??
+          records.filter((r) => r.role === 'ATTENDEE').length
         event.checkedInCount = Math.min(
-          event.registeredCount,
+          attendeeCount,
           (event.checkedInCount ?? 0) + 1,
         )
       } else {
