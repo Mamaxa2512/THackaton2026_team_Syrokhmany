@@ -76,5 +76,7 @@ cd backend/src && uv run python -m app.calendars --reconcile
 A job is claimed with `FOR UPDATE SKIP LOCKED`. Retryable provider errors use
 exponential backoff, invalid grants move the connection to `REAUTH_REQUIRED`, and
 an event deleted in the external calendar is marked `MISSING_EXTERNALLY` and is
-never recreated automatically.
+never recreated automatically. Google revokes the OAuth grant on disconnect;
+Microsoft Graph has no per-token revoke endpoint, so its tokens are cleared
+locally and the user can also remove the app in their Microsoft account.
 
