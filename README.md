@@ -44,15 +44,32 @@ SMTP_PORT=1025
 
 ## Full stack with Docker
 
-One origin serves the built PWA and proxies `/api/*` and `/health` to the `api` container:
+One origin serves the built PWA and proxies `/api/*` and `/health` to the `api` container.
+Prerequisites: Docker with Compose v2.
 
 ```bash
-cp .env.example .env
-docker compose up -d --build db mailpit api web
-docker compose ps
+cp .env.example .env        # once; adjust ports/secrets if needed
+docker compose up --build   # add -d to run in the background
+docker compose ps           # db + api healthy, mailpit + web running
 ```
 
-Open http://localhost:8080 (set `WEB_PORT` in `.env` to use another port).
+Open http://localhost:8080. Set `WEB_PORT` in `.env` to publish another port, for example
+`WEB_PORT=8180 docker compose up --build`. The other published ports can be changed the
+same way: `POSTGRES_PORT`, `API_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`.
+
+The `api` container runs `alembic upgrade head` before starting uvicorn, so a fresh
+`pgdata` volume is migrated automatically on the first start. Only `./backend/src/app`
+is bind-mounted, not `alembic/`, so after adding or changing migration files rebuild the
+image and recreate the container — it applies them on start:
+
+```bash
+docker compose build api
+docker compose up -d api
+```
+
+Dependency or lockfile changes also need `docker compose build api` followed by
+`docker compose up -d`: the runtime virtualenv ships inside the image, with no volume
+shadowing it.
 
 Open the web origin as `http://localhost:${WEB_PORT}` exactly: using `127.0.0.1` or a
 LAN IP makes unsafe requests fail the backend `Origin` check (`403`), because compose
@@ -62,13 +79,26 @@ The frontend image is built with `VITE_API_URL=/api/v1`, so the browser calls th
 origin and Caddy forwards it to `api:8000`. Compose also overrides the backend `APP_URL`
 to the web origin so `OriginCheckMiddleware` accepts the requests.
 
+Mailpit captures sign-in emails at http://localhost:8025 (or `${MAILPIT_UI_PORT}`).
+This build has no sign-in screen; request a code directly, then open Mailpit to read it:
+
+```bash
+curl -sS -X POST http://localhost:${WEB_PORT:-8080}/api/v1/auth/verification-codes \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"demo@example.com"}'
+```
+
 Smoke checks:
 
 ```bash
 curl -i http://localhost:8080/health
 curl -i http://localhost:8080/events/some-slug   # SPA shell (index.html)
-curl -i http://localhost:8080/api/v1/events      # backend API
+curl -i http://localhost:8080/api/v1/events      # backend API (200 after migrations)
 ```
+
+`docker compose up` is safe to repeat: existing containers are reused. Stop the stack with
+`docker compose down` — the `pgdata` named volume (database) is kept. Pass `-v` only for a
+clean database: `docker compose down -v`.
 
 ## Local development
 
