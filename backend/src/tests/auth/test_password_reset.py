@@ -3,9 +3,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.constants import SESSION_COOKIE_NAME
-from app.auth.models import AuthSession
+from app.auth.models import AuthSession, AuthToken
 from app.core.config import get_settings
 from app.core.security import hash_password, password_matches
+from app.users.models import User
 from tests.auth.helpers import EMAIL
 from tests.factories import create_auth_session, create_user
 from tests.support import FakeEmailSender, FrozenClock
@@ -165,6 +166,65 @@ async def test_a_reset_code_cannot_be_replayed(
     assert_response(first, 204)
     assert_response(replay, 400)
     assert replay.json()["error"]["code"] == "invalid_code"
+
+
+async def test_a_rejected_attempt_is_committed_with_the_request(
+    transactional_client: AsyncClient,
+    db_session: AsyncSession,
+    email_sender: FakeEmailSender,
+) -> None:
+    user = await create_user(
+        db_session,
+        email=EMAIL,
+        password_hash=hash_password(OLD_PASSWORD),
+    )
+    original_hash = user.password_hash
+    code = await request_reset_code(transactional_client, email_sender)
+    wrong = "00000000" if code != "00000000" else "11111111"
+
+    async def stored_state() -> tuple[int, str | None]:
+        token = await db_session.scalar(
+            select(AuthToken)
+            .where(AuthToken.user_id == user.id)
+            .execution_options(populate_existing=True)
+        )
+        stored_user = await db_session.scalar(
+            select(User).where(User.id == user.id).execution_options(populate_existing=True)
+        )
+        assert token is not None
+        assert stored_user is not None
+        return token.attempts, stored_user.password_hash
+
+    for expected_attempts in (1, 2, 3, 4):
+        response = await transactional_client.post(
+            "/api/v1/auth/password-resets",
+            json={"email": EMAIL, "code": wrong, "newPassword": NEW_PASSWORD},
+        )
+        assert_response(response, 400)
+        assert response.json()["error"]["code"] == "invalid_code"
+        attempts, stored_hash = await stored_state()
+        assert attempts == expected_attempts
+        assert stored_hash == original_hash
+
+    limited = await transactional_client.post(
+        "/api/v1/auth/password-resets",
+        json={"email": EMAIL, "code": wrong, "newPassword": NEW_PASSWORD},
+    )
+    assert_response(limited, 429)
+    assert limited.json()["error"]["code"] == "too_many_attempts"
+    attempts, stored_hash = await stored_state()
+    assert attempts == 5
+    assert stored_hash == original_hash
+
+    blocked = await transactional_client.post(
+        "/api/v1/auth/password-resets",
+        json={"email": EMAIL, "code": code, "newPassword": NEW_PASSWORD},
+    )
+    assert_response(blocked, 429)
+    assert blocked.json()["error"]["code"] == "too_many_attempts"
+    attempts, stored_hash = await stored_state()
+    assert attempts == 5
+    assert stored_hash == original_hash
 
 
 async def test_the_attempt_limit_blocks_even_the_correct_reset_code(

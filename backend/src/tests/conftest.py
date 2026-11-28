@@ -12,7 +12,8 @@ import asyncio
 import os
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import asyncpg
@@ -153,25 +154,25 @@ def calendar_providers() -> CalendarProviders | None:
     return None
 
 
-@pytest_asyncio.fixture
-async def client(
-    db_session: AsyncSession,
+SessionOverride = Callable[[], AsyncIterator[AsyncSession]]
+
+
+@asynccontextmanager
+async def _http_client(
+    *,
     clock: Clock,
     email_sender: FakeEmailSender,
     web_push_sender: FakeWebPushSender,
     calendar_providers: CalendarProviders | None,
+    override_get_session: SessionOverride,
 ) -> AsyncIterator[AsyncClient]:
-    """HTTP client that uses the test session inside the application."""
+    """Build the app and an HTTP client around a session dependency override."""
     app = create_app(
         clock=clock,
         email_sender=email_sender,
         web_push_sender=web_push_sender,
         calendar_providers=calendar_providers,
     )
-
-    async def override_get_session() -> AsyncIterator[AsyncSession]:
-        yield db_session
-
     app.dependency_overrides[get_session] = override_get_session
 
     transport = ASGITransport(app=app)
@@ -181,3 +182,51 @@ async def client(
     app.dependency_overrides.clear()
     await get_engine().dispose()
     get_engine.cache_clear()
+
+
+@pytest_asyncio.fixture
+async def client(
+    db_session: AsyncSession,
+    clock: Clock,
+    email_sender: FakeEmailSender,
+    calendar_providers: CalendarProviders | None,
+) -> AsyncIterator[AsyncClient]:
+    """HTTP client that uses the test session inside the application."""
+
+    async def override_get_session() -> AsyncIterator[AsyncSession]:
+        yield db_session
+
+    async with _http_client(
+        clock=clock,
+        email_sender=email_sender,
+        calendar_providers=calendar_providers,
+        override_get_session=override_get_session,
+    ) as http_client:
+        yield http_client
+
+
+@pytest_asyncio.fixture
+async def transactional_client(
+    db_session: AsyncSession,
+    clock: Clock,
+    email_sender: FakeEmailSender,
+    calendar_providers: CalendarProviders | None,
+) -> AsyncIterator[AsyncClient]:
+    """Client whose requests commit or roll back inside the test transaction.
+
+    Each request runs in a savepoint, so returning from a use case commits its
+    writes while an exception rolls them back, like the real session
+    dependency. The outer test transaction still disappears after the test.
+    """
+
+    async def override_get_session() -> AsyncIterator[AsyncSession]:
+        async with db_session.begin_nested():
+            yield db_session
+
+    async with _http_client(
+        clock=clock,
+        email_sender=email_sender,
+        calendar_providers=calendar_providers,
+        override_get_session=override_get_session,
+    ) as http_client:
+        yield http_client

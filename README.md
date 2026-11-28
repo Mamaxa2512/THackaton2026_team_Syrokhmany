@@ -57,6 +57,13 @@ Open http://localhost:8080. Set `WEB_PORT` in `.env` to publish another port, fo
 `WEB_PORT=8180 docker compose up --build`. The other published ports can be changed the
 same way: `POSTGRES_PORT`, `API_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`.
 
+The `api` port is published on loopback only (`127.0.0.1:${API_PORT:-8000}`), so only Caddy
+on the compose network and local processes on the host can reach it; local processes are
+trusted in this dev setup. That binding is why uvicorn runs with `--forwarded-allow-ips='*'`:
+a local process could spoof `X-Forwarded-For`, but Caddy overwrites it for external traffic.
+For direct local API access use `http://127.0.0.1:${API_PORT:-8000}`, not `localhost`, because
+the binding is IPv4-only.
+
 The `api` container runs `alembic upgrade head` before starting uvicorn, so a fresh
 `pgdata` volume is migrated automatically on the first start. Only `./backend/src/app`
 is bind-mounted, not `alembic/`, so after adding or changing migration files rebuild the

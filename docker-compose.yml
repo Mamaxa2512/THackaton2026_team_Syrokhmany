@@ -45,14 +45,16 @@ services:
       # The web container is the public origin, so OriginCheckMiddleware sees it.
       APP_URL: http://localhost:${WEB_PORT:-8080}
     ports:
-      - "${API_PORT:-8000}:8000"
+      # Loopback only: Caddy is the sole external entry point.
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       # Live source for uvicorn --reload
       - ./backend/src/app:/app/app
     # Apply migrations once per container start, then hand the process to
     # uvicorn. `--reload` restarts only the server child, so migrations are
-    # not re-run on every code change.
-    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # not re-run on every code change. Forwarded headers are trusted because
+    # the published port is loopback-only and Caddy overwrites X-Forwarded-For.
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers --forwarded-allow-ips='*'"
     healthcheck:
       # The Python image has no curl; use the stdlib for a simple liveness probe.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]

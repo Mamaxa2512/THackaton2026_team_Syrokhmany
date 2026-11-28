@@ -63,6 +63,10 @@ class AuthRepository:
                 AuthToken.used_at.is_(None),
                 AuthToken.expires_at > now,
             )
+            # Lock the row until the request commits. Under READ COMMITTED a
+            # concurrent request waits here and re-evaluates `used_at IS NULL`
+            # afterwards, so the code can be consumed only once.
+            .with_for_update()
             .order_by(AuthToken.created_at.desc())
             .limit(1)
         )
