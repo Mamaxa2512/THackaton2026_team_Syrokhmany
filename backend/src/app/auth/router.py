@@ -13,7 +13,13 @@ from app.auth.schemas import (
     VerificationCodeRead,
 )
 from app.auth.service import SessionRejected
-from app.core.dependencies import ClockDep, EmailSenderDep, SessionDep, SettingsDep
+from app.core.dependencies import (
+    ClockDep,
+    EmailSenderDep,
+    RateLimiterDep,
+    SessionDep,
+    SettingsDep,
+)
 from app.users.schemas import UserRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -27,16 +33,20 @@ me_router = APIRouter(prefix="/users", tags=["users"])
 )
 async def create_verification_code(
     payload: VerificationCodeCreate,
+    request: Request,
     session: SessionDep,
     clock: ClockDep,
     sender: EmailSenderDep,
+    limiter: RateLimiterDep,
     settings: SettingsDep,
 ) -> VerificationCodeRead:
     expires_at = await service.request_login_code(
         session,
         email=str(payload.email),
+        ip=request.client.host if request.client else None,
         clock=clock,
         sender=sender,
+        limiter=limiter,
         settings=settings,
     )
     return VerificationCodeRead(expires_at=expires_at)
@@ -53,6 +63,7 @@ async def create_session(
     response: Response,
     session: SessionDep,
     clock: ClockDep,
+    limiter: RateLimiterDep,
     settings: SettingsDep,
 ) -> SessionRead | JSONResponse:
     result = await service.create_session(
@@ -60,6 +71,7 @@ async def create_session(
         email=str(payload.email),
         code=payload.code,
         clock=clock,
+        limiter=limiter,
         settings=settings,
         user_agent=request.headers.get("user-agent"),
         ip=request.client.host if request.client else None,

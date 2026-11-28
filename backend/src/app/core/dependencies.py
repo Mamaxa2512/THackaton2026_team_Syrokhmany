@@ -6,8 +6,9 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import Clock
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.email import EmailSender
+from app.core.ratelimit import RateLimiter
 from app.db.session import get_session
 
 
@@ -21,7 +22,18 @@ def get_email_sender(request: Request) -> EmailSender:
     return sender
 
 
+def get_rate_limiter(request: Request) -> RateLimiter:
+    limiter: RateLimiter = request.app.state.rate_limiter
+    return limiter
+
+
+def get_app_settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-SettingsDep = Annotated[Settings, Depends(get_settings)]
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 ClockDep = Annotated[Clock, Depends(get_clock)]
 EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]

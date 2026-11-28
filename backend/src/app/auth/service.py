@@ -14,6 +14,7 @@ from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.email import EmailSender
 from app.core.errors import Unauthorized
+from app.core.ratelimit import CODE_PER_EMAIL, CODE_PER_IP, SESSION_PER_EMAIL, RateLimiter
 from app.core.security import (
     codes_match,
     generate_numeric_code,
@@ -60,12 +61,18 @@ async def request_login_code(
     session: AsyncSession,
     *,
     email: str,
+    ip: str | None,
     clock: Clock,
     sender: EmailSender,
+    limiter: RateLimiter,
     settings: Settings,
 ) -> datetime:
     """Issue a fresh sign-in code, invalidating any previous one."""
-    user = await users_service.get_or_create_pending(session, email)
+    normalized_email = users_service.normalize_email(email)
+    limiter.check(key=f"code:email:{normalized_email}", rule=CODE_PER_EMAIL)
+    limiter.check(key=f"code:ip:{ip or 'unknown'}", rule=CODE_PER_IP)
+
+    user = await users_service.get_or_create_pending(session, normalized_email)
     now = clock.now()
     expires_at = now + timedelta(minutes=settings.login_code_ttl_minutes)
 
@@ -100,13 +107,17 @@ async def create_session(
     email: str,
     code: str,
     clock: Clock,
+    limiter: RateLimiter,
     settings: Settings,
     user_agent: str | None,
     ip: str | None,
     current_token: str | None = None,
 ) -> SessionResult:
+    normalized_email = users_service.normalize_email(email)
+    limiter.check(key=f"session:email:{normalized_email}", rule=SESSION_PER_EMAIL)
+
     now = clock.now()
-    user = await users_service.get_by_email(session, email)
+    user = await users_service.get_by_email(session, normalized_email)
     if user is None:
         return _rejected(INVALID_CODE)
     if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):

@@ -56,6 +56,11 @@ class Validation(AppError):
     code = "validation_error"
 
 
+class RateLimited(AppError):
+    status_code = 429
+    code = "rate_limited"
+
+
 _HTTP_CODES = {
     400: "bad_request",
     401: "unauthorized",
