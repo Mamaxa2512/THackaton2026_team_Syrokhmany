@@ -23,6 +23,8 @@ from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole
 from app.organizers.models import EventStaff, Organizer, OrganizerMembership
 from app.participation.enums import RegistrationStatus
 from app.participation.models import AgendaSelection, EventRegistration
+from app.tasks.enums import TaskPriority, TaskStatus
+from app.tasks.models import Task
 from app.users.models import User, UserStatus
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
@@ -333,6 +335,36 @@ async def create_agenda_selection(
     }
     values.update(overrides)
     return await create(session, AgendaSelection, **values)
+
+
+async def create_task(
+    session: AsyncSession,
+    event: Event,
+    *,
+    created_by: User | None = None,
+    assignee: User | None = None,
+    agenda_item: AgendaItem | None = None,
+    **overrides: Any,
+) -> Task:
+    if created_by is None:
+        created_by = await create_user(
+            session,
+            email=f"task-creator-{uuid4().hex[:8]}@example.com",
+        )
+    values: dict[str, Any] = {
+        "event_id": event.id,
+        "title": "Test task",
+        "description": None,
+        "status": TaskStatus.TODO,
+        "priority": TaskPriority.NORMAL,
+        "due_at": None,
+        "assignee_id": assignee.id if assignee is not None else None,
+        "created_by_id": created_by.id,
+        "agenda_item_id": agenda_item.id if agenda_item is not None else None,
+        "created_at": datetime(2026, 1, 1, 12, tzinfo=UTC),
+    }
+    values.update(overrides)
+    return await create(session, Task, **values)
 
 
 async def create_scheduled_notification(

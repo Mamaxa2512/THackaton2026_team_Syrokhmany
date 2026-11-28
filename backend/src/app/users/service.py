@@ -86,7 +86,7 @@ class UserService:
     async def get_user(self, user_id: UUID) -> UserRead:
         user = await self._repository.find_by_id(user_id)
         if user is None:
-            raise NotFound("User not found")
+            raise NotFound("User not found", code="user_not_found")
         return UserRead.model_validate(user)
 
     async def list_users(self, user_ids: Sequence[UUID]) -> list[UserRead]:
