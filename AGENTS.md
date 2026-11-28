@@ -74,21 +74,29 @@ Target layout:
 │       ├── alembic/
 │       │   └── versions/
 │       ├── app/
-│       │   ├── main.py
-│       │   ├── core/          # config, security, errors, logging
-│       │   ├── db/            # base, session
-│       │   ├── models/        # SQLAlchemy
-│       │   ├── schemas/       # Pydantic
-│       │   ├── api/
-│       │   │   ├── deps.py
-│       │   │   └── routers/
-│       │   ├── services/      # business logic
-│       │   ├── repositories/  # data access
-│       │   └── workers/       # notification scheduler
+│       │   ├── main.py        # app factory and lifespan
+│       │   ├── api.py         # assembly of /api/v1 routers
+│       │   ├── core/          # config, errors, logging, security, health
+│       │   ├── db/            # declarative base, engine, session
+│       │   ├── users/         # User, PushSubscription
+│       │   ├── auth/          # AuthToken, AuthSession, sign-in
+│       │   ├── organizers/    # Organizer, OrganizerMembership, EventStaff
+│       │   ├── events/        # Event, Venue, Room, EventPerk
+│       │   ├── agenda/        # AgendaItem, Session, TimeSlot, Speaker
+│       │   ├── participation/ # EventRegistration, AgendaSelection
+│       │   ├── tasks/         # Task
+│       │   └── notifications/ # ScheduledNotification, channels, worker
 │       └── tests/
 │           ├── conftest.py
-│           ├── unit/
-│           └── integration/
+│           ├── users/
+│           ├── auth/
+│           ├── organizers/
+│           ├── events/
+│           ├── agenda/
+│           ├── participation/
+│           ├── tasks/
+│           ├── notifications/
+│           └── integration/   # flows that span several domains
 └── frontend/
     ├── package.json
     ├── vite.config.ts
@@ -101,22 +109,77 @@ Target layout:
         └── shared/    # api, ui, lib, i18n
 ```
 
+The backend is **domain-driven**. Each domain is a package with the same
+internal shape, and files appear as the domain grows:
+
+```
+app/<domain>/
+├── models.py        # SQLAlchemy models of the aggregate
+├── schemas.py       # Pydantic request / response
+├── repository.py    # queries for this aggregate only
+├── service.py       # use cases and transaction boundary
+├── router.py        # HTTP, no business logic
+├── dependencies.py  # access checks (when needed)
+└── exceptions.py    # domain errors (when needed)
+```
+
 `main.py` moves from `backend/src` to `backend/src/app/main.py`.
 
 ---
 
 ## 4. Backend rules
 
-### Layers
+### Domains and layers
+
+Everything about one aggregate lives in one package. Inside a domain the flow is:
 
 ```
-router (HTTP) → service (business logic) → repository (data)
+router (HTTP) → service (use case) → repository (data)
 ```
+
+Dependency direction is one-way. A domain may import `core`, `db`, and the **service**
+of a lower domain — never another domain's `repository` or `models`.
+SQLAlchemy relationships across domains use string names and `TYPE_CHECKING`
+to avoid circular imports.
+
+```
+core, db
+  ↑
+users
+  ↑
+auth
+  ↑
+organizers
+  ↑
+events
+  ↑
+agenda
+  ↑
+participation
+  ↑
+tasks
+  ↑
+notifications
+```
+
+- `users` — profile, devices and personal settings (`User`, `PushSubscription`).
+- `auth` — sign-in mechanics (`AuthToken`, `AuthSession`, codes, passwords). Depends on `users`.
+- `organizers` — teams and access (`Organizer`, `OrganizerMembership`, `EventStaff`).
+- `events` — catalog and venue (`Event`, `Venue`, `Room`, `EventPerk`).
+- `agenda` — program (`AgendaItem`, `Session`, `TimeSlot`, `Track`, `Speaker`).
+- `participation` — attendee actions (`EventRegistration`, `AgendaSelection`).
+- `tasks` — staff tasks (`Task`).
+- `notifications` — scheduling and channels; the topmost domain, nobody imports it.
+
+Rules:
 
 - Routers contain **no** business logic: only validation, a service call, and a response.
 - Services know nothing about `Request`/`Response` and never return ORM models outward.
 - Repositories are the only place with SQLAlchemy queries.
 - Pydantic schemas are separate from ORM. ORM is never serialized directly.
+- `core/` holds only cross-cutting code with no domain logic.
+- `db/base.py` defines `Base`; every domain model is imported before Alembic autogenerate.
+- If two domains need a shared type, it goes to `core/`, not into one of the domains.
 
 ### SQLAlchemy 2.0
 
@@ -220,6 +283,8 @@ router (HTTP) → service (business logic) → repository (data)
 - `pytest` + `pytest-asyncio` + `httpx.AsyncClient`.
 - Integration tests hit a **real PostgreSQL** (a dedicated test database),
   not SQLite and not mocks. Each test runs in a transaction that is rolled back.
+- `tests/` mirrors `app/`: `tests/auth/`, `tests/events/`, and so on.
+  Flows that span domains live in `tests/integration/`.
 - Mock only external systems: email delivery and Web Push (behind interfaces).
 - Test data comes from factories (`polyfactory` or our own), never copy-pasted dicts.
 - Required coverage before merge:
@@ -332,8 +397,9 @@ A task is done when:
 1. Read `AGENTS.md` and `diag.improved.plantuml`.
 2. Check that the task is in scope for the MVP. If not, say so; do not implement it silently.
 3. Do not change the domain model without explicit agreement.
-4. Follow the existing layers and patterns; do not introduce a new style in a single file.
-5. Write the test together with the code, not "later".
-6. Run the quality gates before finishing.
-7. Do not rebuild the diagram PNG.
-8. When something is ambiguous, ask instead of guessing.
+4. Follow the existing domain boundaries and patterns; do not introduce a new style in a single file.
+5. Import another domain through its service, never through its repository or models.
+6. Write the test together with the code, not "later".
+7. Run the quality gates before finishing.
+8. Do not rebuild the diagram PNG.
+9. When something is ambiguous, ask instead of guessing.
