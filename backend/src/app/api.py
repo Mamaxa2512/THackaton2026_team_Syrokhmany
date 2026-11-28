@@ -15,6 +15,7 @@ from app.notifications.registration_router import router as registration_router
 from app.organizers.router import router as organizers_router
 from app.participation.router import plan_router
 from app.participation.router import registration_router as participation_router
+from app.tasks.router import router as tasks_router
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -29,6 +30,7 @@ api_router.include_router(events_manage_router)
 api_router.include_router(event_perks_router)
 api_router.include_router(agenda_manage_router)
 api_router.include_router(venues_router)
+api_router.include_router(tasks_router)
 
 api_router.include_router(organizers_router)
 api_router.include_router(calendar_router)

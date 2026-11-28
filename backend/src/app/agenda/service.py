@@ -100,6 +100,11 @@ class AgendaService:
             raise NotFound("Agenda item not found", code="agenda_item_not_found")
         return item
 
+    async def ensure_item_in_event(self, event_id: UUID, item_id: UUID) -> None:
+        """Reject an agenda item that is missing or belongs to another event."""
+        if await self._repository.get_manage_item(event_id, item_id) is None:
+            raise NotFound("Agenda item not found", code="agenda_item_not_found")
+
     async def _managed_session(self, session_id: UUID, user: UserRead) -> Session:
         self._organizers.require_active(user)
         session = await self._repository.get_session(session_id)
