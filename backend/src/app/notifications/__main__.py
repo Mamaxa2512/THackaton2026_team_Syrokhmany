@@ -4,6 +4,9 @@ import argparse
 import asyncio
 from datetime import UTC, date, datetime
 
+# Standalone runner: neither `app.main` (API) nor Alembic imported the models
+# here, so register every model to resolve the string-based relationships.
+import app.db.models  # noqa: F401
 from app.core.config import get_settings
 from app.core.email import SmtpEmailSender
 from app.db.session import get_sessionmaker
