@@ -7,6 +7,7 @@ import {
   useEventDetail,
   useRegisterForEvent,
 } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import {
   formatEventDateSpan,
   formatTimeInTimezone,
@@ -103,7 +104,10 @@ export function EventOverviewPage() {
       return
     }
     await registerMutation.mutateAsync()
-    showToast('You are registered! Notes folder created.', 'success')
+    showToast(
+      USE_MOCK_API ? 'You are registered! Notes folder created.' : 'You are registered!',
+      'success',
+    )
   }
 
   const handleCancel = async () => {

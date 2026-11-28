@@ -8,6 +8,7 @@ import {
   useUpdateProfile,
 } from '@/features/auth/use-auth'
 import { CalendarConnections } from '@/features/calendar/calendar-connections'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { getShortTimezoneName } from '@/shared/lib/date'
 import { Avatar } from '@/shared/ui/avatar'
 import { Button } from '@/shared/ui/button'
@@ -61,6 +62,7 @@ function ProfileForm({ user }: ProfileFormProps) {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
+    if (!USE_MOCK_API) return
     await updateProfileMutation.mutateAsync({
       nickname,
       name: fullName,
@@ -81,6 +83,15 @@ function ProfileForm({ user }: ProfileFormProps) {
 
   return (
     <form onSubmit={handleSave} className="space-y-4 pt-2 pb-4">
+      {!USE_MOCK_API && (
+        <p
+          role="status"
+          className="rounded-[14px] bg-surface px-4 py-3 text-[13px] text-muted-foreground"
+        >
+          Profile editing is not supported by the connected backend yet.
+        </p>
+      )}
+
       <div className="flex items-center gap-4">
         <Avatar
           initials={fullName ? undefined : 'ME'}
@@ -95,11 +106,13 @@ function ProfileForm({ user }: ProfileFormProps) {
             type="file"
             accept="image/*"
             onChange={handlePhotoChange}
+            disabled={!USE_MOCK_API}
             className="hidden"
           />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
+            disabled={!USE_MOCK_API}
             className="cursor-pointer text-[16px] font-semibold text-primary hover:underline"
           >
             Change photo
@@ -112,6 +125,7 @@ function ProfileForm({ user }: ProfileFormProps) {
         value={nickname}
         onChange={(e) => setNickname(e.target.value)}
         placeholder="your_nickname"
+        disabled={!USE_MOCK_API}
       />
 
       <Input
@@ -119,6 +133,7 @@ function ProfileForm({ user }: ProfileFormProps) {
         value={fullName}
         onChange={(e) => setFullName(e.target.value)}
         placeholder="Your name"
+        disabled={!USE_MOCK_API}
       />
 
       <Input
@@ -133,6 +148,7 @@ function ProfileForm({ user }: ProfileFormProps) {
         value={company}
         onChange={(e) => setCompany(e.target.value)}
         placeholder="Deutsche Telekom"
+        disabled={!USE_MOCK_API}
       />
 
       <Input
@@ -140,6 +156,7 @@ function ProfileForm({ user }: ProfileFormProps) {
         value={contacts}
         onChange={(e) => setContacts(e.target.value)}
         placeholder="linkedin.com/in/your-profile"
+        disabled={!USE_MOCK_API}
       />
 
       <div className="space-y-3.5 rounded-[16px] bg-surface p-4">
@@ -154,6 +171,7 @@ function ProfileForm({ user }: ProfileFormProps) {
             id="profile-language"
             value={locale}
             onChange={(e) => setLocale(e.target.value as Language)}
+            disabled={!USE_MOCK_API}
             className="cursor-pointer bg-transparent text-right text-[15px] text-muted-foreground focus:outline-none"
           >
             {(Object.keys(LANGUAGE_LABELS) as Language[]).map((key) => (
@@ -181,6 +199,7 @@ function ProfileForm({ user }: ProfileFormProps) {
             checked={showName}
             onChange={setShowName}
             ariaLabel="Show my name to other attendees"
+            disabled={!USE_MOCK_API}
           />
         </div>
       </div>
@@ -189,9 +208,13 @@ function ProfileForm({ user }: ProfileFormProps) {
         type="submit"
         variant="primary"
         fullWidth
-        disabled={updateProfileMutation.isPending}
+        disabled={!USE_MOCK_API || updateProfileMutation.isPending}
       >
-        {updateProfileMutation.isPending ? 'Saving...' : 'Save profile'}
+        {updateProfileMutation.isPending
+          ? 'Saving...'
+          : USE_MOCK_API
+            ? 'Save profile'
+            : 'Editing unavailable'}
       </Button>
 
       <div className="flex items-center justify-between pt-2">

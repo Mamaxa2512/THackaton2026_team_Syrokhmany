@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { useEventDetail, useInviteTeammate } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { Avatar } from '@/shared/ui/avatar'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
@@ -48,7 +49,7 @@ export function OrganizerSettingsPage() {
       tabRole="organizer"
       activeTab="settings"
       eventSlug={slug}
-      bottomAction={
+      bottomAction={USE_MOCK_API ? (
         <Button
           variant="secondary"
           fullWidth
@@ -56,7 +57,7 @@ export function OrganizerSettingsPage() {
         >
           Invite teammate
         </Button>
-      }
+      ) : undefined}
     >
       <div className="space-y-5 pt-2">
         <section className="space-y-2.5" aria-labelledby="event-settings-heading">
@@ -122,6 +123,12 @@ export function OrganizerSettingsPage() {
                 </span>
               </div>
             ))}
+            {!USE_MOCK_API && (
+              <p className="text-[13px] text-muted-foreground">
+                Event staff management is not supported by the connected
+                backend yet.
+              </p>
+            )}
           </div>
         </section>
       </div>

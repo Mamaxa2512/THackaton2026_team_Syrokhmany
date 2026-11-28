@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { VenueRating } from '@/entities/domain'
 import { useEventDetail, useSubmitFeedback } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { formatEventDateSpan, formatTimeInTimezone } from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
 import { Chip } from '@/shared/ui/chip'
@@ -49,6 +50,25 @@ export function EventFeedbackPage() {
   const dateText = event
     ? formatEventDateSpan(event.startAt, event.endAt, event.timezone)
     : ''
+
+  if (!USE_MOCK_API) {
+    return (
+      <ScreenLayout
+        headerVariant="back"
+        title="Feedback"
+        tabRole="attendee"
+        activeTab={null}
+        eventSlug={slug}
+      >
+        <p
+          role="status"
+          className="mt-4 rounded-[16px] bg-surface p-4 text-[14px] text-muted-foreground"
+        >
+          Feedback submission is not supported by the connected backend yet.
+        </p>
+      </ScreenLayout>
+    )
+  }
 
   return (
     <ScreenLayout

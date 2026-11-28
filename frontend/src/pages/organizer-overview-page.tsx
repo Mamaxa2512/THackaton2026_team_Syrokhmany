@@ -100,15 +100,28 @@ export function OrganizerOverviewPage() {
   const phase = getEventPhase(event.startAt, event.endAt)
 
   const checkedInCount =
-    attendance?.attendeesCheckedIn ?? event.checkedInCount ?? 0
+    attendance?.attendeesCheckedIn ?? event.checkedInCount ?? null
   const registeredCount =
     attendance?.attendeesRegistered ?? event.registeredCount
+  const teamCheckedIn = event.team.filter((member) => member.checkedInAt).length
   const staffCheckedIn =
-    attendance?.staffCheckedIn ?? event.staffCheckedInCount ?? 0
-  const staffTotal = attendance?.staffTotal ?? event.team.length
-  const attendancePct = registeredCount
-    ? Math.round((checkedInCount / registeredCount) * 100)
-    : 0
+    attendance?.staffCheckedIn ??
+    event.staffCheckedInCount ??
+    (event.team.length > 0 ? teamCheckedIn : null)
+  const staffTotal =
+    attendance?.staffTotal ?? (event.team.length > 0 ? event.team.length : null)
+  const attendancePct =
+    registeredCount === null
+      ? null
+      : registeredCount > 0 && checkedInCount !== null
+        ? Math.round((checkedInCount / registeredCount) * 100)
+        : 0
+  const staffPct =
+    staffTotal === null
+      ? null
+      : staffTotal > 0 && staffCheckedIn !== null
+        ? Math.round((staffCheckedIn / staffTotal) * 100)
+        : 0
 
   const handleAttendeePreview = () => {
     navigate(
@@ -175,12 +188,14 @@ export function OrganizerOverviewPage() {
                   <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   Attendees
                 </span>
-                <span className="font-bold text-primary">{attendancePct}%</span>
+                <span className="font-bold text-primary">
+                  {attendancePct === null ? '—' : `${attendancePct}%`}
+                </span>
               </div>
               <p className="mt-1 text-[18px] font-bold text-foreground">
-                {checkedInCount}{' '}
+                {checkedInCount ?? '—'}{' '}
                 <span className="text-[13px] font-normal text-muted-foreground">
-                  / {registeredCount}
+                  / {registeredCount ?? '—'}
                 </span>
               </p>
             </div>
@@ -189,15 +204,13 @@ export function OrganizerOverviewPage() {
               <div className="flex items-center justify-between text-[12px] text-muted-foreground">
                 <span>Staff on-site</span>
                 <span className="font-bold text-[#15803D]">
-                  {staffTotal
-                    ? `${Math.round((staffCheckedIn / staffTotal) * 100)}%`
-                    : '0%'}
+                  {staffPct === null ? '—' : `${staffPct}%`}
                 </span>
               </div>
               <p className="mt-1 text-[18px] font-bold text-foreground">
-                {staffCheckedIn}{' '}
+                {staffCheckedIn ?? '—'}{' '}
                 <span className="text-[13px] font-normal text-muted-foreground">
-                  / {staffTotal}
+                  / {staffTotal ?? '—'}
                 </span>
               </p>
             </div>

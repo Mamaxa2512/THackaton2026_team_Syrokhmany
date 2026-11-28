@@ -165,6 +165,9 @@ export async function getBackendEvent(slugOrId: string): Promise<EventDetail> {
     team: [],
     selectedAgendaItemIds: plan ? selectedIds(plan) : [],
     registrationId: activeRegistration(registration) ? registration?.id ?? null : null,
+    myCheckedInAt: activeRegistration(registration)
+      ? registration?.checkedInAt ?? null
+      : null,
   }
 }
 

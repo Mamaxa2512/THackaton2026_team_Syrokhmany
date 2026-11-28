@@ -18,6 +18,7 @@ import {
   useEventDetail,
   useUndoCheckIn,
 } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { ApiError } from '@/shared/api/client'
 import { cn } from '@/shared/lib/cn'
 import { formatTimeInTimezone } from '@/shared/lib/date'
@@ -41,7 +42,7 @@ export function OrganizerAttendancePage() {
 
   const { data: currentUser } = useCurrentUser()
   const { data: event } = useEventDetail(slug)
-  const { data: attendance, isPending } = useEventAttendance(slug)
+  const { data: attendance, isPending, isError } = useEventAttendance(slug)
   const checkInMutation = useCheckInParticipant(slug)
   const undoCheckInMutation = useUndoCheckIn(slug)
 
@@ -58,6 +59,7 @@ export function OrganizerAttendancePage() {
 
   const processScanCode = useCallback(
     async (rawCode: string) => {
+      if (!USE_MOCK_API) return
       if (!rawCode.trim()) return
       try {
         const result = await checkInMutation.mutateAsync({ passCode: rawCode })
@@ -82,6 +84,7 @@ export function OrganizerAttendancePage() {
 
   // Handle direct QR deep-link scan (?scan=CODE)
   useEffect(() => {
+    if (!USE_MOCK_API) return
     const scanParam = searchParams.get('scan')
     if (!scanParam || handledQueryScanRef.current === scanParam) return
     handledQueryScanRef.current = scanParam
@@ -111,6 +114,7 @@ export function OrganizerAttendancePage() {
   }
 
   const handleSimulateScan = async (targetRole: 'ATTENDEE' | 'STAFF') => {
+    if (!USE_MOCK_API) return
     const waiting = attendance?.records.find(
       (r) => r.role === targetRole && r.checkedInAt === null,
     )
@@ -120,10 +124,11 @@ export function OrganizerAttendancePage() {
       )
       return
     }
-    await processScanCode(waiting.passCode)
+    await processScanCode(waiting.passCode ?? waiting.registrationId)
   }
 
   const handleToggleRow = async (record: EventAttendeeRecord) => {
+    if (!USE_MOCK_API) return
     if (record.checkedInAt) {
       await undoCheckInMutation.mutateAsync(record.registrationId)
       showToast(`Check-in undone for ${record.name}`)
@@ -136,7 +141,7 @@ export function OrganizerAttendancePage() {
     }
   }
 
-  const myStaffRecord = attendance?.records.find(
+  const myStaffRecord = USE_MOCK_API && attendance?.records.find(
     (record) =>
       record.role === 'STAFF' &&
       currentUser !== null &&
@@ -145,6 +150,7 @@ export function OrganizerAttendancePage() {
   )
 
   const handleSelfStaffToggle = async () => {
+    if (!USE_MOCK_API) return
     if (!myStaffRecord) return
     if (myStaffRecord.checkedInAt) {
       await undoCheckInMutation.mutateAsync(myStaffRecord.registrationId)
@@ -158,14 +164,20 @@ export function OrganizerAttendancePage() {
     }
   }
 
-  const attendeesPct = attendance?.attendeesRegistered
-    ? Math.round(
+  const attendeesPct =
+    attendance?.attendeesRegistered
+      ? Math.round(
         (attendance.attendeesCheckedIn / attendance.attendeesRegistered) * 100,
-      )
-    : 0
-  const staffPct = attendance?.staffTotal
-    ? Math.round((attendance.staffCheckedIn / attendance.staffTotal) * 100)
-    : 0
+        )
+      : attendance
+        ? 0
+        : null
+  const staffPct =
+    attendance?.staffTotal
+      ? attendance.staffCheckedIn === null
+        ? null
+        : Math.round((attendance.staffCheckedIn / attendance.staffTotal) * 100)
+      : null
 
   const filteredRecords = (attendance?.records ?? []).filter((record) => {
     if (roleFilter !== 'ALL' && record.role !== roleFilter) return false
@@ -175,8 +187,8 @@ export function OrganizerAttendancePage() {
       const q = query.trim().toLowerCase()
       return (
         record.name.toLowerCase().includes(q) ||
-        record.email.toLowerCase().includes(q) ||
-        record.passCode.toLowerCase().includes(q) ||
+        (record.email?.toLowerCase().includes(q) ?? false) ||
+        (record.passCode ?? record.registrationId).toLowerCase().includes(q) ||
         (record.company?.toLowerCase().includes(q) ?? false)
       )
     }
@@ -192,7 +204,7 @@ export function OrganizerAttendancePage() {
       tabRole="organizer"
       activeTab="overview"
       eventSlug={slug}
-      bottomAction={
+      bottomAction={USE_MOCK_API ? (
         <Button
           variant="primary"
           fullWidth
@@ -201,9 +213,29 @@ export function OrganizerAttendancePage() {
           <QrCodeIcon className="h-5 w-5" aria-hidden="true" />
           Scan Attendee QR Pass
         </Button>
-      }
+      ) : undefined}
     >
       <div className="space-y-4 pt-2">
+        {!USE_MOCK_API && (
+          <p
+            role="status"
+            className="rounded-[14px] bg-surface px-4 py-3 text-[13px] text-muted-foreground"
+          >
+            The connected backend provides a read-only attendee roster. QR
+            check-in and staff presence tracking are not available yet.
+          </p>
+        )}
+
+        {isError && (
+          <p
+            role="alert"
+            className="rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-destructive"
+          >
+            Could not load the attendee roster. Check that you have access to
+            this event.
+          </p>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <section className="card-elevated rounded-[18px] border border-black/[0.045] bg-surface p-4">
             <div className="flex items-center justify-between text-[13px] font-medium text-muted-foreground">
@@ -211,23 +243,25 @@ export function OrganizerAttendancePage() {
                 <Users className="h-4 w-4 text-primary" aria-hidden="true" />
                 Attendees
               </span>
-              <span className="font-bold text-primary">{attendeesPct}%</span>
+              <span className="font-bold text-primary">
+                {attendeesPct === null ? '—' : `${attendeesPct}%`}
+              </span>
             </div>
             <p className="mt-2 text-[24px] leading-none font-bold tracking-tight text-foreground">
-              {attendance?.attendeesCheckedIn ?? 0}
+              {attendance?.attendeesCheckedIn ?? '—'}
               <span className="text-[15px] font-medium text-muted-foreground">
                 {' '}
-                / {attendance?.attendeesRegistered ?? 0}
+                / {attendance?.attendeesRegistered ?? '—'}
               </span>
             </p>
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary transition-all duration-300"
-                style={{ width: `${attendeesPct}%` }}
+                style={{ width: `${attendeesPct ?? 0}%` }}
               />
             </div>
             <p className="mt-2 text-[12px] text-muted-foreground">
-              Scanned via QR pass
+              {USE_MOCK_API ? 'Scanned via QR pass' : 'Backend check-in data'}
             </p>
           </section>
 
@@ -240,19 +274,21 @@ export function OrganizerAttendancePage() {
                 />
                 Staff
               </span>
-              <span className="font-bold text-[#15803D]">{staffPct}%</span>
+              <span className="font-bold text-[#15803D]">
+                {staffPct === null ? '—' : `${staffPct}%`}
+              </span>
             </div>
             <p className="mt-2 text-[24px] leading-none font-bold tracking-tight text-foreground">
-              {attendance?.staffCheckedIn ?? 0}
+              {attendance?.staffCheckedIn ?? '—'}
               <span className="text-[15px] font-medium text-muted-foreground">
                 {' '}
-                / {attendance?.staffTotal ?? 0}
+                / {attendance?.staffTotal ?? '—'}
               </span>
             </p>
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-[#15803D] transition-all duration-300"
-                style={{ width: `${staffPct}%` }}
+                style={{ width: `${staffPct ?? 0}%` }}
               />
             </div>
             <p className="mt-2 text-[12px] text-muted-foreground">
@@ -346,7 +382,7 @@ export function OrganizerAttendancePage() {
           options={[
             { value: 'ALL', label: 'All' },
             { value: 'ATTENDEE', label: 'Attendees' },
-            { value: 'STAFF', label: 'Staff' },
+            ...(USE_MOCK_API ? [{ value: 'STAFF' as const, label: 'Staff' }] : []),
           ]}
         />
 
@@ -443,49 +479,52 @@ export function OrganizerAttendancePage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={
-                    checkInMutation.isPending || undoCheckInMutation.isPending
-                  }
-                  onClick={() => void handleToggleRow(record)}
-                  className={cn(
-                    'inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
-                    isCheckedIn
-                      ? 'bg-muted text-muted-foreground hover:bg-surface-strong hover:text-foreground'
-                      : 'bg-primary text-white hover:bg-[#c80066]',
-                  )}
-                >
-                  {isCheckedIn ? (
-                    <>
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Undo
-                    </>
-                  ) : (
-                    <>
-                      <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      Check in
-                    </>
-                  )}
-                </button>
+                {USE_MOCK_API && (
+                  <button
+                    type="button"
+                    disabled={
+                      checkInMutation.isPending || undoCheckInMutation.isPending
+                    }
+                    onClick={() => void handleToggleRow(record)}
+                    className={cn(
+                      'inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
+                      isCheckedIn
+                        ? 'bg-muted text-muted-foreground hover:bg-surface-strong hover:text-foreground'
+                        : 'bg-primary text-white hover:bg-[#c80066]',
+                    )}
+                  >
+                    {isCheckedIn ? (
+                      <>
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Undo
+                      </>
+                    ) : (
+                      <>
+                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Check in
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )
           })}
 
-          {!isPending && filteredRecords.length === 0 && (
+          {!isPending && !isError && filteredRecords.length === 0 && (
             <div className="card-elevated rounded-[16px] border border-black/[0.045] bg-surface p-6 text-center text-[14px] text-muted-foreground">
-              No matching attendees or staff found.
+              No matching attendees found.
             </div>
           )}
         </div>
       </div>
 
-      <BottomSheet
-        open={scannerOpen}
-        title="Scan QR Pass"
-        onClose={() => setScannerOpen(false)}
-      >
-        <div className="space-y-4">
+      {USE_MOCK_API && (
+        <BottomSheet
+          open={scannerOpen}
+          title="Scan QR Pass"
+          onClose={() => setScannerOpen(false)}
+        >
+          <div className="space-y-4">
           <QrScanner
             active={scannerOpen}
             stopOnScan={false}
@@ -531,8 +570,9 @@ export function OrganizerAttendancePage() {
               </Button>
             </div>
           </div>
-        </div>
-      </BottomSheet>
+          </div>
+        </BottomSheet>
+      )}
     </ScreenLayout>
   )
 }

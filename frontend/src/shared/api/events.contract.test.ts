@@ -1,10 +1,25 @@
 import type { EventDetail, User } from '@/entities/domain'
 import {
+  checkInParticipant,
+  getEventAttendance,
+  undoCheckInParticipant,
+} from '@/shared/api/attendance'
+import {
   getBackendEvent,
   getManagedOrganizerIds,
 } from '@/shared/api/backend-events'
-import { createEvent, updateEvent } from '@/shared/api/events'
-import { toggleAgendaSelection } from '@/shared/api/plan'
+import {
+  createEvent,
+  inviteTeammate,
+  sendEventNotification,
+  submitEventFeedback,
+  updateEvent,
+} from '@/shared/api/events'
+import {
+  getEventUpdates,
+  toggleAgendaSelection,
+  updateEventChannelPreference,
+} from '@/shared/api/plan'
 import { getUserTimezone } from '@/shared/lib/date'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -224,5 +239,78 @@ describe('event API contract mapping', () => {
         user,
       ),
     ).resolves.toEqual(new Set(['manager-organizer']))
+  })
+
+  it('maps the backend attendee list to a read-only attendance summary', async () => {
+    const eventId = '123e4567-e89b-12d3-a456-426614174000'
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        items: [
+          {
+            registrationId: 'registration-1',
+            userId: 'attendee-1',
+            name: null,
+            status: 'CONFIRMED',
+            createdAt: '2026-04-01T08:00:00Z',
+            checkedInAt: null,
+          },
+          {
+            registrationId: 'registration-2',
+            userId: 'attendee-2',
+            name: 'Attendee Two',
+            status: 'ATTENDED',
+            createdAt: '2026-04-01T08:05:00Z',
+            checkedInAt: '2026-04-01T09:00:00Z',
+          },
+        ],
+        total: 2,
+        limit: 100,
+        offset: 0,
+      }),
+    )
+
+    await expect(getEventAttendance(eventId)).resolves.toMatchObject({
+      eventId,
+      attendeesRegistered: 2,
+      attendeesCheckedIn: 1,
+      staffTotal: null,
+      staffCheckedIn: null,
+      records: [
+        { name: 'Attendee', registrationId: 'registration-1' },
+        { name: 'Attendee Two', registrationId: 'registration-2' },
+      ],
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      `/api/v1/events/${eventId}/registrations?limit=100&offset=0`,
+    )
+  })
+
+  it('does not send requests to backend features that are not implemented', async () => {
+    const unavailableCalls = [
+      () => inviteTeammate(event.id, 'staff@example.com', 'Check-in'),
+      () =>
+        sendEventNotification(event.id, {
+          audience: 'ALL_REGISTERED',
+          email: true,
+          webPush: false,
+          message: 'Update',
+        }),
+      () =>
+        submitEventFeedback(event.id, {
+          overallRating: 5,
+          venueRating: null,
+          sessionRatings: {},
+          comment: '',
+        }),
+      () => getEventUpdates(event.slug),
+      () => updateEventChannelPreference(event.slug, 'reminders', false),
+      () => checkInParticipant(event.id, { registrationId: 'registration-1' }),
+      () => undoCheckInParticipant(event.id, 'registration-1'),
+    ]
+
+    for (const call of unavailableCalls) {
+      await expect(call()).rejects.toMatchObject({ status: 501 })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
