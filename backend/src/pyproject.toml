@@ -11,6 +11,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "pydantic-settings>=2.16.3",
     "python-slugify>=9.2.0",
+    "pywebpush>=2.5.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.55.0",
 ]
@@ -22,6 +23,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.6",
+    "tzdata>=2026.6",
 ]
 
 [tool.ruff]
@@ -35,6 +37,10 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["pywebpush.*", "py_vapid.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

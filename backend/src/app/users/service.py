@@ -8,9 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Forbidden, NotFound
-from app.users.models import User, UserStatus
+from app.users.models import PushSubscription, User, UserStatus
 from app.users.repository import UserRepository
-from app.users.schemas import UserRead
+from app.users.schemas import PushSubscriptionCreate, PushSubscriptionRead, UserRead
+
+PUSH_ENDPOINT_MAX_LENGTH = 512
+PUSH_KEY_MAX_LENGTH = 128
 
 
 class UserService:
@@ -81,3 +84,91 @@ class UserService:
         if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
             raise Forbidden("This user cannot be invited", code="recipient_unavailable")
         return UserRead.model_validate(user)
+
+    async def register_push_subscription(
+        self,
+        *,
+        user_id: UUID,
+        payload: PushSubscriptionCreate,
+        user_agent: str | None,
+        now: datetime,
+    ) -> PushSubscriptionRead:
+        """Store a subscription, reactivating a revoked one with the same endpoint."""
+        endpoint = payload.endpoint.strip()
+        p256dh = payload.keys.p256dh.strip()
+        auth = payload.keys.auth.strip()
+        if not endpoint or len(endpoint) > PUSH_ENDPOINT_MAX_LENGTH:
+            raise NotFound("Push endpoint is missing or too long")
+        if not p256dh or len(p256dh) > PUSH_KEY_MAX_LENGTH:
+            raise NotFound("Push key p256dh is missing or too long")
+        if not auth or len(auth) > PUSH_KEY_MAX_LENGTH:
+            raise NotFound("Push key auth is missing or too long")
+
+        existing = await self._repository.find_push_subscription_by_endpoint(user_id, endpoint)
+        if existing is not None:
+            existing.p256dh = p256dh
+            existing.auth = auth
+            existing.user_agent = user_agent
+            existing.revoked_at = None
+            await self._session.flush()
+            return PushSubscriptionRead.model_validate(existing)
+
+        try:
+            async with self._session.begin_nested():
+                subscription = await self._repository.create_push_subscription(
+                    user_id=user_id,
+                    endpoint=endpoint,
+                    p256dh=p256dh,
+                    auth=auth,
+                    user_agent=user_agent,
+                )
+        except IntegrityError:
+            # Another request registered the same endpoint concurrently.
+            existing = await self._repository.find_push_subscription_by_endpoint(user_id, endpoint)
+            if existing is None:
+                raise
+            existing.p256dh = p256dh
+            existing.auth = auth
+            existing.user_agent = user_agent
+            existing.revoked_at = None
+            await self._session.flush()
+            return PushSubscriptionRead.model_validate(existing)
+
+        return PushSubscriptionRead.model_validate(subscription)
+
+    async def delete_push_subscription(self, *, user_id: UUID, subscription_id: UUID) -> None:
+        """Remove the subscription; a foreign id is indistinguishable from a stale one."""
+        subscription = await self._repository.find_push_subscription(subscription_id)
+        if subscription is None or subscription.user_id != user_id:
+            raise NotFound("Push subscription not found")
+        await self._repository.delete_push_subscription(subscription)
+
+    async def revoke_push_subscriptions(
+        self,
+        *,
+        user_id: UUID,
+        user_agent: str,
+        now: datetime,
+    ) -> None:
+        """Soft-revoke the subscriptions of one device (logout on that device)."""
+        await self._repository.revoke_push_subscriptions_by_user_agent(user_id, user_agent, now)
+
+    async def find_own_push_subscription(
+        self,
+        *,
+        user_id: UUID,
+        subscription_id: UUID,
+    ) -> PushSubscription:
+        subscription = await self._repository.find_push_subscription(subscription_id)
+        if subscription is None or subscription.user_id != user_id:
+            raise NotFound("Push subscription not found")
+        return subscription
+
+    async def revoke_push_subscription(
+        self,
+        subscription: PushSubscription,
+        now: datetime,
+    ) -> None:
+        if subscription.revoked_at is None:
+            subscription.revoked_at = now
+            await self._session.flush()

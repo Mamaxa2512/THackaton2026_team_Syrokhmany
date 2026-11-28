@@ -191,10 +191,27 @@ class AuthService:
             raise Unauthorized("Session is invalid or expired", code="unauthenticated")
         return user
 
-    async def revoke_current_session(self, *, token: str, now: datetime) -> None:
+    async def revoke_current_session(
+        self,
+        *,
+        token: str,
+        now: datetime,
+        user_agent: str | None = None,
+    ) -> None:
         record = await self._repository.find_session_by_hash(hash_session_token(token))
-        if record is not None:
-            await self._repository.revoke_session(record, now)
+        if record is None:
+            return
+
+        await self._repository.revoke_session(record, now)
+        # The device is identified by the agent recorded at sign-in; the header
+        # of this request is only a fallback for sessions stored without one.
+        agent = record.user_agent or user_agent
+        if agent:
+            await self._users.revoke_push_subscriptions(
+                user_id=record.user_id,
+                user_agent=agent,
+                now=now,
+            )
 
     async def revoke_all_sessions(self, *, user_id: UUID, now: datetime) -> None:
         await self._repository.revoke_all_sessions(user_id, now)

@@ -101,7 +101,11 @@ async def delete_current_session(
 ) -> None:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if token is not None:
-        await auth_service.revoke_current_session(token=token, now=clock.now())
+        await auth_service.revoke_current_session(
+            token=token,
+            now=clock.now(),
+            user_agent=request.headers.get("user-agent"),
+        )
     response.delete_cookie(
         SESSION_COOKIE_NAME,
         path="/",
