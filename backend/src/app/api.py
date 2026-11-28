@@ -16,11 +16,13 @@ from app.organizers.router import router as organizers_router
 from app.participation.router import plan_router
 from app.participation.router import registration_router as participation_router
 from app.tasks.router import router as tasks_router
+from app.users.router import router as users_devices_router
 
 api_router = APIRouter(prefix="/api/v1")
 
 api_router.include_router(auth_router)
 api_router.include_router(me_router)
+api_router.include_router(users_devices_router, tags=["users"])
 api_router.include_router(plan_router, prefix="/users/me", tags=["participation"])
 api_router.include_router(registration_router, prefix="/events", tags=["registrations"])
 api_router.include_router(participation_router, prefix="/events", tags=["registrations"])

@@ -31,3 +31,20 @@ class UserRead(CamelModel):
     status: UserStatus
     notifications_enabled: bool
     email_verified_at: datetime | None
+
+
+class PushKeys(CamelModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscriptionCreate(CamelModel):
+    """Body of `POST /api/v1/users/me/push-subscriptions` (browser shape)."""
+
+    endpoint: str
+    keys: PushKeys
+
+
+class PushSubscriptionRead(CamelModel):
+    id: UUID
+    created_at: datetime

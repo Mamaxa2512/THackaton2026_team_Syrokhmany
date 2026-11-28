@@ -10,11 +10,13 @@ from app.calendars.providers import CalendarProviders, build_calendar_providers
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings, get_settings
 from app.core.csrf import OriginCheckMiddleware
+from app.core.dev_router import router as dev_router
 from app.core.email import EmailSender, SmtpEmailSender
 from app.core.errors import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.ratelimit import RateLimiter
+from app.core.webpush import DisabledWebPushSender, PyWebPushSender, WebPushSender
 from app.db.session import get_engine
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,7 @@ def create_app(
     *,
     clock: Clock | None = None,
     email_sender: EmailSender | None = None,
+    web_push_sender: WebPushSender | None = None,
     rate_limiter: RateLimiter | None = None,
     calendar_providers: CalendarProviders | None = None,
 ) -> FastAPI:
@@ -66,6 +69,9 @@ def create_app(
         port=settings.smtp_port,
         sender=settings.smtp_from,
     )
+    app.state.web_push_sender = web_push_sender or (
+        PyWebPushSender(settings) if settings.vapid_private_key else DisabledWebPushSender()
+    )
     app.state.rate_limiter = rate_limiter or RateLimiter(app_clock)
     app.state.calendar_providers = calendar_providers or build_calendar_providers(settings)
 
@@ -82,6 +88,8 @@ def create_app(
     register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(api_router)
+    if settings.app_env == "local":
+        app.include_router(dev_router, prefix="/api/v1")
     return app
 
 

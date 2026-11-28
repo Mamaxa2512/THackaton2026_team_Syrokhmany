@@ -25,7 +25,7 @@ from app.participation.enums import RegistrationStatus
 from app.participation.models import AgendaSelection, EventRegistration
 from app.tasks.enums import TaskPriority, TaskStatus
 from app.tasks.models import Task
-from app.users.models import User, UserStatus
+from app.users.models import PushSubscription, User, UserStatus
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
 DEFAULT_SESSION_TOKEN = "test-session-token"
@@ -296,6 +296,7 @@ async def create_auth_session(
     now: datetime | None = None,
     ttl: timedelta = timedelta(days=30),
     revoked_at: datetime | None = None,
+    user_agent: str | None = None,
 ) -> AuthSession:
     created_at = now or datetime.now(UTC)
     return await create(
@@ -304,6 +305,29 @@ async def create_auth_session(
         user_id=user.id,
         token_hash=hash_session_token(token),
         expires_at=created_at + ttl,
+        revoked_at=revoked_at,
+        user_agent=user_agent,
+    )
+
+
+async def create_push_subscription(
+    session: AsyncSession,
+    user: User,
+    *,
+    endpoint: str | None = None,
+    p256dh: str = "test-p256dh-key",
+    auth: str = "test-auth-key",
+    user_agent: str | None = "pytest-agent",
+    revoked_at: datetime | None = None,
+) -> PushSubscription:
+    return await create(
+        session,
+        PushSubscription,
+        user_id=user.id,
+        endpoint=endpoint or f"https://push.example.com/send/{uuid4().hex}",
+        p256dh=p256dh,
+        auth=auth,
+        user_agent=user_agent,
         revoked_at=revoked_at,
     )
 

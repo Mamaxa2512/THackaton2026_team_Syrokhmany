@@ -38,7 +38,7 @@ from app.calendars.providers import CalendarProviders  # noqa: E402
 from app.core.clock import Clock, SystemClock  # noqa: E402
 from app.db.session import get_engine, get_session  # noqa: E402
 from app.main import create_app  # noqa: E402
-from tests.support import FakeEmailSender, HarnessBase  # noqa: E402
+from tests.support import FakeEmailSender, FakeWebPushSender, HarnessBase  # noqa: E402
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
@@ -143,6 +143,11 @@ def email_sender() -> FakeEmailSender:
 
 
 @pytest.fixture
+def web_push_sender() -> FakeWebPushSender:
+    return FakeWebPushSender()
+
+
+@pytest.fixture
 def calendar_providers() -> CalendarProviders | None:
     """Tests that exercise calendar endpoints override this with fakes."""
     return None
@@ -153,12 +158,14 @@ async def client(
     db_session: AsyncSession,
     clock: Clock,
     email_sender: FakeEmailSender,
+    web_push_sender: FakeWebPushSender,
     calendar_providers: CalendarProviders | None,
 ) -> AsyncIterator[AsyncClient]:
     """HTTP client that uses the test session inside the application."""
     app = create_app(
         clock=clock,
         email_sender=email_sender,
+        web_push_sender=web_push_sender,
         calendar_providers=calendar_providers,
     )
 
