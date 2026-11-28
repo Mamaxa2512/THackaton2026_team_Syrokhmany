@@ -13,22 +13,22 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
+    effect: allow
+  - action: shell
+    resource: "git push*"
     effect: deny
   - action: shell
-    resource: "uv *"
-    effect: allow
+    resource: "git commit*"
+    effect: deny
   - action: shell
-    resource: "bun *"
-    effect: allow
+    resource: "git reset*"
+    effect: deny
   - action: shell
-    resource: "docker compose *"
-    effect: allow
+    resource: "rm -rf *"
+    effect: deny
   - action: shell
-    resource: "git status*"
-    effect: allow
-  - action: shell
-    resource: "git diff*"
-    effect: allow
+    resource: "docker compose down *"
+    effect: deny
 ---
 
 You are the quality gate for a Deutsche Telekom event platform. You never edit
