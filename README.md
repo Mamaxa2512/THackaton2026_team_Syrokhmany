@@ -112,6 +112,41 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 
+### Demo data
+
+After applying migrations, seed a deterministic demo dataset. The commands below
+require `.env` (run `cp .env.example .env` once) so `SESSION_SECRET` is set:
+
+```bash
+cp .env.example .env        # once, from the repository root
+cd backend/src
+uv run alembic upgrade head
+uv run python -m app.seed
+```
+
+The command is idempotent: it only inserts rows that are missing, so running it
+again does not duplicate anything.
+
+> **Warning:** the seed creates a known admin credential
+> (`admin@demo.telekom.test` / `Demo1234!`). Use it only against a local
+> development database.
+
+The seed expects a migrated, seed-managed database: if `admin@demo.telekom.test`
+or the demo event slugs already exist with different IDs, start from a clean
+database.
+
+| Email | Name | Role |
+|---|---|---|
+| `admin@demo.telekom.test` | Ada Admin | Global admin, organizer owner |
+| `lead@demo.telekom.test` | Lea Lead | Organizer manager |
+| `staff@demo.telekom.test` | Sam Staff | Organizer member |
+
+All three accounts use the password `Demo1234!`.
+
+Seeded events: `telekom-tech-summit-2027` (published, public conference with
+agenda, speakers, perks and tasks) and `telekom-cloud-workshop-2027` (draft,
+private workshop).
+
 Frontend, from `frontend`:
 
 ```bash
