@@ -11,11 +11,20 @@ from app.core.enums import Language
 from app.core.security import hash_code, hash_session_token
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
 from app.events.models import Event, EventPerk, Room, Venue
+from app.notifications.enums import (
+    DeliveryChannel,
+    NotificationStatus,
+    NotificationType,
+)
+from app.notifications.models import ScheduledNotification
 from app.organizers.enums import MembershipStatus, OrganizerRole
 from app.organizers.models import Organizer, OrganizerMembership
+from app.participation.enums import RegistrationStatus
+from app.participation.models import AgendaSelection, EventRegistration
 from app.users.models import User, UserStatus
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
+DEFAULT_SESSION_TOKEN = "test-session-token"
 
 
 async def create[ModelT](session: AsyncSession, model: type[ModelT], **values: Any) -> ModelT:
@@ -275,3 +284,52 @@ async def create_auth_session(
         expires_at=created_at + ttl,
         revoked_at=revoked_at,
     )
+
+
+async def create_registration(
+    session: AsyncSession,
+    event: Event,
+    user: User,
+    **overrides: Any,
+) -> EventRegistration:
+    values: dict[str, Any] = {
+        "event_id": event.id,
+        "user_id": user.id,
+        "status": RegistrationStatus.CONFIRMED,
+    }
+    values.update(overrides)
+    return await create(session, EventRegistration, **values)
+
+
+async def create_agenda_selection(
+    session: AsyncSession,
+    user: User,
+    agenda_item: AgendaItem,
+    **overrides: Any,
+) -> AgendaSelection:
+    values: dict[str, Any] = {
+        "user_id": user.id,
+        "agenda_item_id": agenda_item.id,
+    }
+    values.update(overrides)
+    return await create(session, AgendaSelection, **values)
+
+
+async def create_scheduled_notification(
+    session: AsyncSession,
+    *,
+    user: User,
+    send_at: datetime,
+    **overrides: Any,
+) -> ScheduledNotification:
+    values: dict[str, Any] = {
+        "user_id": user.id,
+        "type": NotificationType.PLAN_DIGEST,
+        "dedupe_key": f"{user.id}:{uuid4().hex}",
+        "params": {"day": send_at.date().isoformat()},
+        "send_at": send_at,
+        "status": NotificationStatus.SCHEDULED,
+        "channel": DeliveryChannel.EMAIL,
+    }
+    values.update(overrides)
+    return await create(session, ScheduledNotification, **values)

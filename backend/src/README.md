@@ -26,3 +26,24 @@ secret out of HTTP access logs and Referer headers. The frontend acceptance page
 is part of #91 and is not implemented here. It must retain the fragment through
 email-code sign-in, send the token in the PATCH body, then clear it from the URL.
 Team-owned event creation and listing are implemented separately in #86.
+
+# Email digest and calendars
+
+Registration (`PUT /events/{eventId}/registrations/me`) immediately sends a
+localized confirmation (EN/SK/RU) with the event `.ics` attachment. Repeated
+calls are idempotent and do not resend the email.
+
+`GET /events/{slug}/calendar.ics` returns the public event. The authenticated
+`GET /users/me/agenda-selections/calendar.ics?eventId=...` returns exactly the
+slots in the personal plan. Calendar timestamps are UTC.
+
+The event-day digest is a job, not a request-time action:
+
+```bash
+uv run python -m app.notifications --date 2026-05-01
+```
+
+It creates one `PLAN_DIGEST` per attendee, event and event-local day, deduped by
+`{userId}:{eventId}:PLAN_DIGEST:{day}`, and sends only the slots selected for
+that day. `--now` accepts an ISO timestamp for deterministic runs. SMTP uses
+`SMTP_HOST`, `SMTP_PORT` and `SMTP_FROM` (Mailpit by default in local development).

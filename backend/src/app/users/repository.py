@@ -1,5 +1,6 @@
 """Queries for the `users` aggregate only."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -17,6 +18,15 @@ class UserRepository:
 
     async def find_by_id(self, user_id: UUID) -> User | None:
         return await self._session.get(User, user_id)
+
+    async def find_many_by_ids(self, user_ids: Sequence[UUID]) -> Sequence[User]:
+        if not user_ids:
+            return []
+        return (
+            await self._session.scalars(
+                select(User).where(User.id.in_(user_ids)).order_by(User.id.asc())
+            )
+        ).all()
 
     async def create(self, email: str) -> User:
         user = User(email=email)

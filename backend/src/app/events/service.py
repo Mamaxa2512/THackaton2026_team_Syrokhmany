@@ -1,7 +1,8 @@
 """Use cases for the public catalog, venues and organizer-owned events."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from slugify import slugify
 from sqlalchemy.exc import IntegrityError
@@ -89,6 +90,42 @@ class EventService:
             **self._to_summary(event).model_dump(),
             perks=[EventPerkRead.model_validate(perk) for perk in perks],
         )
+
+    async def get_event_summary(self, event_id: UUID) -> EventSummary:
+        """Return the catalog view of one event by id."""
+        event = await self._repository.get_event_by_id(event_id)
+        if event is None:
+            raise NotFound("Event not found")
+        return self._to_summary(event)
+
+    async def get_published_event_summary(self, event_id: UUID) -> EventSummary:
+        """Return an event that can accept registrations and notifications."""
+        event = await self.get_event_summary(event_id)
+        if event.status != EventStatus.PUBLISHED:
+            raise NotFound("Event not found")
+        return event
+
+    async def list_events_for_day(self, day: date) -> list[EventSummary]:
+        """Return published events whose local date range covers `day`.
+
+        The broad UTC window covers every possible timezone offset; the exact
+        check is done in the event's own timezone.
+        """
+        broad_start = datetime.combine(day - timedelta(days=1), time.min, tzinfo=UTC)
+        broad_end = datetime.combine(day + timedelta(days=2), time.min, tzinfo=UTC)
+        events = await self._repository.list_events_overlapping(
+            start_at=broad_start,
+            end_at=broad_end,
+        )
+
+        result: list[EventSummary] = []
+        for event in events:
+            zone = ZoneInfo(event.timezone)
+            local_start = event.start_at.astimezone(zone)
+            local_end = (event.end_at - timedelta(microseconds=1)).astimezone(zone)
+            if local_start.date() <= day <= local_end.date():
+                result.append(self._to_summary(event))
+        return result
 
     @staticmethod
     def _base_slug(title: str) -> str:

@@ -102,6 +102,8 @@ class AuthService:
                     to=user.email,
                     code=code,
                     ttl_minutes=settings.login_code_ttl_minutes,
+                    locale=user.locale,
+                    name=user.name,
                 )
             )
         except Exception:

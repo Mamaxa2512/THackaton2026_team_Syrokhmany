@@ -1,5 +1,9 @@
 """Use cases for the public event program."""
 
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agenda.models import AgendaItem
@@ -68,3 +72,20 @@ class AgendaService:
             **event.model_dump(),
             agenda=[self._to_agenda_item(item) for item in agenda_items],
         )
+
+    async def list_planned_items(
+        self,
+        *,
+        event_id: UUID,
+        item_ids: Sequence[UUID],
+        start_at: datetime | None = None,
+        end_at: datetime | None = None,
+    ) -> list[AgendaItemRead]:
+        """Load the selected agenda items, optionally limited to a local day."""
+        items = await self._repository.list_agenda_by_ids(
+            event_id=event_id,
+            item_ids=item_ids,
+            start_at=start_at,
+            end_at=end_at,
+        )
+        return [self._to_agenda_item(item) for item in items]

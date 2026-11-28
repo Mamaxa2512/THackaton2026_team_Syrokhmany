@@ -1,7 +1,7 @@
 """Queries for the event catalog, venues and organizer-owned events."""
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, select
@@ -60,6 +60,32 @@ class EventRepository:
             )
         ).all()
         return events, total or 0
+
+    async def get_event_by_id(self, event_id: UUID) -> Event | None:
+        statement = (
+            select(Event)
+            .options(selectinload(Event.organizer), selectinload(Event.venue))
+            .where(Event.id == event_id)
+        )
+        return await self._session.scalar(statement)
+
+    async def list_events_overlapping(
+        self,
+        *,
+        start_at: datetime,
+        end_at: datetime,
+    ) -> Sequence[Event]:
+        statement = (
+            select(Event)
+            .options(selectinload(Event.organizer), selectinload(Event.venue))
+            .where(
+                Event.status == EventStatus.PUBLISHED,
+                Event.start_at < end_at,
+                Event.end_at > start_at,
+            )
+            .order_by(Event.start_at.asc(), Event.id.asc())
+        )
+        return (await self._session.scalars(statement)).all()
 
     async def get_public_event_by_slug(self, slug: str) -> Event | None:
         statement = (
