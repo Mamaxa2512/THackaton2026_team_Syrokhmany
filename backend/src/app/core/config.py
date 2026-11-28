@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str
+    test_database_url: str | None = None
     session_secret: str
 
     smtp_host: str = "localhost"
