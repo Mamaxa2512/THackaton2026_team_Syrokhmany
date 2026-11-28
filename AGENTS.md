@@ -7,8 +7,9 @@ Read this file before any task. If a task contradicts it, ask first.
 
 ## 1. What this product is
 
-An event platform: public catalog, attendee registration, a personal agenda plan,
-notifications, organizer teams, staff tasks, and a read-only on-site perks catalog. A PWA.
+An event platform built primarily for **Deutsche Telekom** events: public catalog, attendee registration,
+a personal agenda plan, notifications, organizer teams, staff tasks, and a read-only on-site perks catalog.
+A mobile-first PWA.
 
 ### Locked product decisions
 
@@ -22,12 +23,13 @@ Do not revisit these without an explicit request:
 - **An organizer is a team.** `Organizer` owns events; `EventStaff` grants access to a single event.
 - **Event phase is not stored.** `upcoming / live / ended` is derived from `startAt` / `endAt`.
 - **No pre-publication moderation.** Event statuses are `DRAFT / PUBLISHED / CANCELLED`.
-- **PWA without offline support.** Manifest, installability, and Web Push only. No data cache, no IndexedDB.
+- **PWA with read-only offline support.** Manifest, installability, Web Push, precached app shell,
+  and `localStorage`-persisted TanStack Query cache so attendees can view cached schedules offline.
 - **On-site perks are a read-only catalog.** `EventPerk` lists merch, drinks, food,
   and services available at the venue. No claims, no stock tracking, no reservations, no payments.
 - **Notifications:** email is the default channel, Web Push is optional. Push is per-slot,
   email is a digest; changes and cancellations go out immediately.
-- **Out of scope:** payments, tickets, seat booking, waitlist, chat, offline mode,
+- **Out of scope:** payments, paid tickets, seat booking, waitlist, chat,
   hackathon judging, merch orders and stock.
 
 The domain model lives in `diag.improved.plantuml`. It is the source of truth.
@@ -50,14 +52,14 @@ file and say so.
 | Email (dev) | Mailpit |
 | Containers | Docker Compose |
 
-The frontend package manager is **npm**. Do not mix in pnpm/yarn.
+The frontend package manager is **bun**. Do not mix in npm/pnpm/yarn.
 The backend package manager is **uv**. Dependencies go only through `pyproject.toml` + `uv.lock`.
 
 ---
 
 ## 3. Repository layout
 
-Current state: `backend/src` is a scaffold, `frontend` does not exist yet.
+Current state: `backend/src` and `frontend` are initialized scaffolds.
 Target layout:
 
 ```
@@ -233,7 +235,7 @@ Rules:
 
 - TypeScript `strict: true`. `any` is forbidden; `unknown` + narrowing is fine.
 - Function components and hooks. Business logic lives in hooks/services, not in JSX.
-- Server state — **TanStack Query**. No Redux for server data.
+- Server state — **TanStack Query** (with `localStorage` persistence for offline viewing). No Redux for server data.
   Local state — `useState` / context, and only when necessary.
 - One typed API client in `shared/api`. `fetch` with `credentials: "include"`.
   Errors are normalized to a single type.
@@ -247,14 +249,15 @@ Rules:
 ### PWA
 
 - `manifest.json` + icons, `display: standalone`.
-- The service worker handles **only** `push` and `notificationclick`. No response caching.
+- App shell precaching via `vite-plugin-pwa` + `localStorage` TanStack Query cache for read-only offline access.
+- Handle `push` and `notificationclick` for Web Push notifications.
 - Ask for push permission after a user action, never on the first screen.
 - On iOS, push works only for an installed PWA — show a hint.
 - Revoke `PushSubscription` on logout.
 
 ### i18n and time
 
-- Languages: EN / SK / RU. Strings live in dictionaries, not in JSX.
+- Languages: EN first (dictionary-based in `shared/i18n`, structured to add SK / RU easily). Strings live in dictionaries, not in JSX.
 - Dates and times via `Intl`, in the event timezone and the user's local timezone.
 - The timezone is detected from the browser, never asked.
 
@@ -352,11 +355,11 @@ uv run mypy app
 
 ```bash
 cd frontend
-npm install
-npm run dev
-npm run build
-npm run test
-npm run lint
+bun install
+bun run dev
+bun run build
+bun run test
+bun run lint
 ```
 
 ### Infrastructure
@@ -374,7 +377,7 @@ A task is done when:
 - [ ] the code builds and runs;
 - [ ] `pytest` is green and new scenarios are covered;
 - [ ] `ruff check`, `ruff format --check`, `mypy` pass;
-- [ ] `npm run lint`, `npm run build`, `npm run test` pass;
+- [ ] `bun run lint`, `bun run build`, `bun run test` pass;
 - [ ] an Alembic migration exists if the schema changed;
 - [ ] no secrets, debug prints, or dead code;
 - [ ] OpenAPI reflects the changes;
