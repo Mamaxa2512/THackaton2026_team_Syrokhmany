@@ -75,3 +75,22 @@ class AgendaRepository:
             AgendaItem.id.asc(),
         )
         return (await self._session.scalars(statement)).all()
+
+    async def list_agenda_items_by_ids(
+        self,
+        item_ids: Sequence[UUID],
+    ) -> Sequence[AgendaItem]:
+        """Load selected items across all events, for calendar sync."""
+        if not item_ids:
+            return []
+
+        statement = (
+            self._agenda_statement()
+            .where(AgendaItem.id.in_(item_ids))
+            .order_by(
+                TimeSlot.start_at.asc(),
+                AgendaItem.order.asc(),
+                AgendaItem.id.asc(),
+            )
+        )
+        return (await self._session.scalars(statement)).all()

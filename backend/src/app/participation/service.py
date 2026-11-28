@@ -167,6 +167,11 @@ class ParticipationService:
             item_ids=item_ids,
         )
 
+    async def list_plan_items(self, user_id: UUID) -> list[AgendaItemRead]:
+        """Return every selected slot across events, for calendar sync."""
+        item_ids = await self._repository.list_selected_agenda_item_ids(user_id)
+        return await self._agenda.list_items_by_ids(item_ids)
+
     async def build_plan_calendar(
         self,
         *,

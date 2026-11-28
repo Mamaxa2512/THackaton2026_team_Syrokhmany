@@ -8,6 +8,7 @@ detect models that are missing here.
 
 import app.agenda.models  # noqa: F401
 import app.auth.models  # noqa: F401
+import app.calendars.models  # noqa: F401
 import app.events.models  # noqa: F401
 import app.notifications.models  # noqa: F401
 import app.organizers.models  # noqa: F401

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import api_router
+from app.calendars.providers import CalendarProviders, build_calendar_providers
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings, get_settings
 from app.core.csrf import OriginCheckMiddleware
@@ -47,6 +48,7 @@ def create_app(
     clock: Clock | None = None,
     email_sender: EmailSender | None = None,
     rate_limiter: RateLimiter | None = None,
+    calendar_providers: CalendarProviders | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -65,6 +67,7 @@ def create_app(
         sender=settings.smtp_from,
     )
     app.state.rate_limiter = rate_limiter or RateLimiter(app_clock)
+    app.state.calendar_providers = calendar_providers or build_calendar_providers(settings)
 
     allowed_origins = _allowed_origins(settings)
     app.add_middleware(
