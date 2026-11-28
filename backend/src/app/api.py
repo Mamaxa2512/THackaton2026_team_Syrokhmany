@@ -4,12 +4,18 @@ from app.agenda.public_router import router as public_event_router
 from app.auth.router import me_router
 from app.auth.router import router as auth_router
 from app.events.router import router as events_router
+from app.notifications.registration_router import router as registration_router
 from app.organizers.router import router as organizers_router
+from app.participation.router import plan_router
+from app.participation.router import registration_router as participation_router
 
 api_router = APIRouter(prefix="/api/v1")
 
 api_router.include_router(auth_router)
 api_router.include_router(me_router)
+api_router.include_router(plan_router, prefix="/users/me", tags=["participation"])
+api_router.include_router(registration_router, prefix="/events", tags=["registrations"])
+api_router.include_router(participation_router, prefix="/events", tags=["registrations"])
 api_router.include_router(events_router, prefix="/events", tags=["events"])
 api_router.include_router(public_event_router, prefix="/events", tags=["events"])
 

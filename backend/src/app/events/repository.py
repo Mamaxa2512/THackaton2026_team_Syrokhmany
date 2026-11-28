@@ -1,7 +1,7 @@
 """Queries for the public event catalog."""
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, select
@@ -52,6 +52,30 @@ async def list_public_events(
         await session.scalars(_catalog_statement(conditions).limit(limit).offset(offset))
     ).all()
     return events, total or 0
+
+
+async def get_event_by_id(session: AsyncSession, event_id: UUID) -> Event | None:
+    statement = select(Event).options(selectinload(Event.venue)).where(Event.id == event_id)
+    return await session.scalar(statement)
+
+
+async def list_events_overlapping(
+    session: AsyncSession,
+    *,
+    start_at: datetime,
+    end_at: datetime,
+) -> Sequence[Event]:
+    statement = (
+        select(Event)
+        .options(selectinload(Event.venue))
+        .where(
+            Event.status == EventStatus.PUBLISHED,
+            Event.start_at < end_at,
+            Event.end_at > start_at,
+        )
+        .order_by(Event.start_at.asc(), Event.id.asc())
+    )
+    return (await session.scalars(statement)).all()
 
 
 async def get_public_event_by_slug(session: AsyncSession, slug: str) -> Event | None:

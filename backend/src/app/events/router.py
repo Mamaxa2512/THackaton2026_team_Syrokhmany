@@ -3,11 +3,13 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dependencies import SessionDep, SettingsDep
 from app.db.session import get_session
 from app.events import service
+from app.events.calendar import build_event_calendar
 from app.events.enums import EventType
 from app.events.schemas import EventList
 
@@ -32,4 +34,26 @@ async def list_events(
         event_date=event_date,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get(
+    "/{slug}/calendar.ics",
+    summary="Download an event as an .ics calendar",
+    response_class=Response,
+)
+async def download_event_calendar(
+    slug: str,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> Response:
+    """Return the public event as a calendar file."""
+    event = await service.get_public_event(session, slug)
+    content = build_event_calendar(event, app_url=settings.app_url)
+    return Response(
+        content=content,
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="event-{event.slug}.ics"',
+        },
     )

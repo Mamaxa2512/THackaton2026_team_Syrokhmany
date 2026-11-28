@@ -1,12 +1,13 @@
 """Use cases for the `users` aggregate."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Forbidden
+from app.core.errors import Forbidden, NotFound
 from app.users import repository
 from app.users.models import User, UserStatus
 from app.users.schemas import UserRead
@@ -33,6 +34,29 @@ async def get_for_session(session: AsyncSession, user_id: UUID) -> UserRead | No
     if user is None or user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
         return None
     return UserRead.model_validate(user)
+
+
+async def get_user(session: AsyncSession, user_id: UUID) -> UserRead:
+    user = await repository.find_by_id(session, user_id)
+    if user is None:
+        raise NotFound("User not found")
+    return UserRead.model_validate(user)
+
+
+async def list_notifiable_users(
+    session: AsyncSession,
+    user_ids: Sequence[UUID],
+) -> list[UserRead]:
+    """Return active users with notifications enabled, in the given order."""
+    users = await repository.find_many_by_ids(session, user_ids)
+    by_id = {user.id: user for user in users}
+    result: list[UserRead] = []
+    for user_id in user_ids:
+        user = by_id.get(user_id)
+        if user is None or user.status != UserStatus.ACTIVE or not user.notifications_enabled:
+            continue
+        result.append(UserRead.model_validate(user))
+    return result
 
 
 async def mark_signed_in(session: AsyncSession, user: User, now: datetime) -> None:
