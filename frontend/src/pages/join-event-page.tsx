@@ -1,37 +1,63 @@
-import { QrCode } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Sparkles } from 'lucide-react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
+import { QrScanner } from '@/shared/ui/qr-scanner'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
 import { useToast } from '@/shared/ui/toast'
 
-function extractSlugFromLink(input: string): string {
+function resolveTargetFromQr(input: string): string {
   const trimmed = input.trim()
-  if (!trimmed) return 'telekom-dev-day'
+  if (!trimmed) return '/events/telekom-dev-day'
+
+  // Support scanning an Attendee/Staff Check-in QR directly from Home scanner too
+  try {
+    const parsed = new URL(trimmed)
+    const attendanceMatch = parsed.pathname.match(
+      /\/organizer\/events\/([a-zA-Z0-9-_]+)\/attendance/,
+    )
+    const scanCode = parsed.searchParams.get('scan')
+    if (attendanceMatch?.[1] && scanCode) {
+      return `/organizer/events/${attendanceMatch[1]}/attendance?scan=${encodeURIComponent(scanCode)}`
+    }
+    const eventMatch = parsed.pathname.match(/\/events\/([a-zA-Z0-9-_]+)/)
+    if (eventMatch?.[1]) {
+      return `/events/${eventMatch[1]}`
+    }
+  } catch {
+    // Plain slug or partial URL
+  }
+
   const match = trimmed.match(/\/events\/([a-zA-Z0-9-_]+)/)
-  if (match?.[1]) return match[1]
-  return trimmed.replace(/^\/+|\/+$/g, '')
+  if (match?.[1]) return `/events/${match[1]}`
+  return `/events/${trimmed.replace(/^\/+|\/+$/g, '')}`
 }
 
 export function JoinEventPage() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [linkValue, setLinkValue] = useState('')
-  const [scanning, setScanning] = useState(false)
+
+  const handleDecodedQr = useCallback(
+    (payload: string) => {
+      const target = resolveTargetFromQr(payload)
+      showToast('QR code recognized — opening...', 'success')
+      navigate(target)
+    },
+    [navigate, showToast],
+  )
 
   const handleSimulateScan = () => {
-    setScanning(true)
     showToast('QR code recognized: Telekom Developer Day', 'success')
     window.setTimeout(() => {
       navigate('/events/telekom-dev-day')
-    }, 350)
+    }, 250)
   }
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    const slug = extractSlugFromLink(linkValue)
-    navigate(`/events/${slug}`)
+    navigate(resolveTargetFromQr(linkValue))
   }
 
   return (
@@ -53,28 +79,26 @@ export function JoinEventPage() {
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-        <button
+        <QrScanner
+          active
+          stopOnScan
+          hint="Point camera at an event or check-in QR"
+          onScan={handleDecodedQr}
+        />
+
+        <Button
           type="button"
+          variant="outline"
+          fullWidth
           onClick={handleSimulateScan}
-          aria-label="Scan event QR code"
-          className="group relative flex h-[250px] w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[22px] bg-dark-card text-white transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <QrCode
-            className="h-24 w-24 text-white transition-transform group-hover:scale-105"
-            strokeWidth={1.7}
-            aria-hidden="true"
-          />
-          <span className="mt-4 rounded-full bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85">
-            {scanning ? 'Scanning QR...' : 'Tap viewfinder to simulate QR scan'}
-          </span>
-        </button>
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+          Demo: open Telekom Developer Day
+        </Button>
 
         <div className="space-y-1.5">
-          <p className="text-[14px] text-muted-foreground">
-            Point your camera at the event QR code
-          </p>
           <Input
-            label="or paste the event link"
+            label="Or paste event link / slug"
             value={linkValue}
             onChange={(e) => setLinkValue(e.target.value)}
             placeholder="https://…/events/telekom-dev-day"

@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { EventFeedbackPayload, UpdateChannelKey } from '@/entities/domain'
 import {
+  checkInParticipant,
+  getEventAttendance,
+  undoCheckInParticipant,
+} from '@/shared/api/attendance'
+import {
   cancelEventRegistration,
   createEvent,
   createEventTask,
@@ -30,6 +35,7 @@ export const eventsKeys = {
   detail: (slug: string) => ['events', 'detail', slug] as const,
   tasks: (slug: string) => ['events', 'tasks', slug] as const,
   updates: (slug: string) => ['events', 'updates', slug] as const,
+  attendance: (slug: string) => ['events', 'attendance', slug] as const,
 }
 
 export function useMyEvents() {
@@ -79,6 +85,7 @@ export function useRegisterForEvent(slug: string) {
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
       void queryClient.invalidateQueries({ queryKey: noteFoldersKey })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.attendance(slug) })
       queryClient.setQueryData(eventsKeys.detail(slug), updated)
     },
   })
@@ -90,6 +97,7 @@ export function useCancelRegistration(slug: string) {
     mutationFn: () => cancelEventRegistration(slug),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.attendance(slug) })
       queryClient.setQueryData(eventsKeys.detail(slug), updated)
     },
   })
@@ -182,6 +190,7 @@ export function useInviteTeammate(slug: string) {
       inviteTeammate(slug, email, roleLabel),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.attendance(slug) })
     },
   })
 }
@@ -194,6 +203,40 @@ export function useSubmitFeedback(slug: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+    },
+  })
+}
+
+export function useEventAttendance(slug: string | undefined) {
+  return useQuery({
+    queryKey: eventsKeys.attendance(slug ?? ''),
+    queryFn: () => getEventAttendance(slug ?? ''),
+    enabled: Boolean(slug),
+  })
+}
+
+export function useCheckInParticipant(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { registrationId?: string; passCode?: string }) =>
+      checkInParticipant(slug, payload),
+    onSuccess: (result) => {
+      queryClient.setQueryData(eventsKeys.attendance(slug), result.summary)
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+    },
+  })
+}
+
+export function useUndoCheckIn(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (registrationId: string) =>
+      undoCheckInParticipant(slug, registrationId),
+    onSuccess: (summary) => {
+      queryClient.setQueryData(eventsKeys.attendance(slug), summary)
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
     },
   })
 }

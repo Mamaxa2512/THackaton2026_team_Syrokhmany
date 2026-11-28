@@ -111,7 +111,7 @@ export function TabBar({
     return (
       <nav
         aria-label="Desktop navigation"
-        className="hidden border-b border-border bg-background md:block"
+        className="hidden border-b border-black/[0.05] bg-white/75 backdrop-blur-xl md:block"
       >
         <div className="mx-auto flex max-w-3xl items-center gap-1 px-4 py-1.5">
           {items.map((item) => {
@@ -124,10 +124,10 @@ export function TabBar({
                 onClick={() => navigate(item.to)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+                  'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-sm transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring',
                   active
                     ? 'bg-primary-soft font-semibold text-primary'
-                    : 'font-medium text-muted-foreground hover:bg-surface hover:text-foreground',
+                    : 'font-medium text-muted-foreground hover:bg-black/[0.04] hover:text-foreground',
                 )}
               >
                 <Icon className="h-4 w-4" strokeWidth={active ? 2.2 : 1.8} />
@@ -143,7 +143,7 @@ export function TabBar({
   return (
     <nav
       aria-label="Primary navigation"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur md:hidden"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/78 shadow-[0_-6px_24px_rgba(20,20,22,0.05)] backdrop-blur-xl md:hidden"
     >
       <ul
         className={cn(
@@ -161,7 +161,7 @@ export function TabBar({
                 onClick={() => navigate(item.to)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-[54px] w-full cursor-pointer flex-col items-center justify-center gap-1 px-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+                  'flex min-h-[54px] w-full cursor-pointer flex-col items-center justify-center gap-1 px-1 text-[12px] transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
                   active
                     ? 'font-semibold text-primary'
                     : 'font-normal text-muted-foreground hover:text-foreground',

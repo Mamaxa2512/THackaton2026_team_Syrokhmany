@@ -45,7 +45,7 @@ export function ScreenLayout({
   }, [])
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col text-foreground">
       <div className="mx-auto w-full max-w-[430px] md:max-w-3xl">
         {headerVariant !== 'none' && (
           <Header variant={headerVariant} title={title} onBack={onBack} />
@@ -64,7 +64,7 @@ export function ScreenLayout({
       {!isOnline && (
         <div
           role="status"
-          className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-1.5 text-xs font-medium text-amber-950"
+          className="flex items-center justify-center gap-2 bg-amber-100/90 px-4 py-1.5 text-xs font-medium text-amber-950 backdrop-blur"
         >
           <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
           <span>You are offline — showing cached data.</span>
@@ -89,7 +89,7 @@ export function ScreenLayout({
       {bottomAction && (
         <div
           className={cn(
-            'fixed inset-x-0 z-20 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-4 pb-3 md:hidden',
+            'fixed inset-x-0 z-20 bg-gradient-to-t from-background via-background/90 to-transparent px-4 pt-4 pb-3 md:hidden',
             tabRole ? 'bottom-[78px]' : 'bottom-0 pb-safe',
           )}
         >
