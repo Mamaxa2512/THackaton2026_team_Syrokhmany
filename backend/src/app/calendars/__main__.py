@@ -11,6 +11,9 @@ processes all due jobs, one transaction each.
 import argparse
 import asyncio
 
+# Standalone runner: neither `app.main` (API) nor Alembic imported the models
+# here, so register every model to resolve the string-based relationships.
+import app.db.models  # noqa: F401
 from app.calendars.providers import build_calendar_providers
 from app.calendars.sync import CalendarSyncService
 from app.core.clock import SystemClock
