@@ -3,8 +3,10 @@
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import Forbidden
 from app.users import repository
 from app.users.models import User, UserStatus
 from app.users.schemas import UserRead
@@ -41,3 +43,18 @@ async def mark_signed_in(session: AsyncSession, user: User, now: datetime) -> No
         user.email_verified_at = now
     user.last_login_at = now
     await session.flush()
+
+
+async def get_invitation_recipient(session: AsyncSession, email: str) -> UserRead:
+    """Resolve an invitation recipient without exposing ORM across domains."""
+    try:
+        async with session.begin_nested():
+            user = await get_or_create_pending(session, email)
+    except IntegrityError:
+        existing = await repository.find_by_email(session, normalize_email(email))
+        if existing is None:
+            raise
+        user = existing
+    if user.status in (UserStatus.BLOCKED, UserStatus.DELETED):
+        raise Forbidden("This user cannot be invited", code="recipient_unavailable")
+    return UserRead.model_validate(user)
