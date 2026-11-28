@@ -39,6 +39,8 @@ services:
       # by name, not to localhost published ports.
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-eventsys}:${POSTGRES_PASSWORD:-eventsys}@db:5432/${POSTGRES_DB:-eventsys}
       SMTP_HOST: mailpit
+      # The web container is the public origin, so OriginCheckMiddleware sees it.
+      APP_URL: http://localhost:${WEB_PORT:-8080}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
@@ -47,11 +49,31 @@ services:
       # Keep the container's own venv instead of any host one
       - api_venv:/app/.venv
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    healthcheck:
+      # The Python image has no curl; use the stdlib for a simple liveness probe.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       db:
         condition: service_healthy
       mailpit:
         condition: service_started
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api/v1
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

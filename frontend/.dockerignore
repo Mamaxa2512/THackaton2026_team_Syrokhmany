@@ -1,0 +1,35 @@
+# Version control
+.git
+.gitignore
+
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+dev-dist
+.vite
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+
+# Local environment (keep the example)
+.env
+.env.*
+!.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+bun-debug.log*
+
+# Editors and OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
