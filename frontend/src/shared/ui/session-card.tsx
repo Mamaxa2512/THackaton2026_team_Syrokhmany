@@ -30,10 +30,10 @@ export function SessionCard({
         aria-pressed={state === 'selected'}
         onClick={onClick}
         className={cn(
-          'w-full cursor-pointer rounded-[14px] px-4 py-3.5 text-left text-[14px] transition-all focus-visible:outline-2 focus-visible:outline-ring',
+          'w-full cursor-pointer rounded-[14px] px-4 py-3.5 text-left text-[14px] transition-all duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-ring',
           state === 'selected'
-            ? 'border-2 border-primary bg-background font-medium text-foreground'
-            : 'bg-surface text-muted-foreground hover:bg-surface-strong/70',
+            ? 'border-2 border-primary bg-white font-medium text-foreground shadow-xs'
+            : 'border border-black/[0.04] bg-white/75 text-muted-foreground backdrop-blur-sm hover:bg-white',
         )}
       >
         {item.title}
@@ -48,10 +48,12 @@ export function SessionCard({
       aria-pressed={state === 'selected'}
       onClick={onClick}
       className={cn(
-        'flex h-full w-full cursor-pointer flex-col justify-between rounded-[16px] p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-ring',
-        state === 'selected' && 'border-2 border-primary bg-background',
-        state === 'default' && 'bg-surface hover:bg-surface-strong/70',
-        state === 'dimmed' && 'bg-surface opacity-60 hover:opacity-80',
+        'card-elevated flex h-full w-full cursor-pointer flex-col justify-between rounded-[16px] p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-ring',
+        state === 'selected' && 'border-2 border-primary bg-white shadow-md',
+        state === 'default' &&
+          'border border-black/[0.045] bg-surface hover:border-black/[0.09]',
+        state === 'dimmed' &&
+          'border border-black/[0.04] bg-white/70 opacity-65 hover:opacity-85',
       )}
     >
       <div>

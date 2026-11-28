@@ -28,14 +28,14 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
     return (
       <header
         className={cn(
-          'sticky top-0 z-30 flex h-14 items-center justify-between bg-background/95 px-4 backdrop-blur',
+          'glass-bar sticky top-0 z-30 flex h-14 items-center justify-between border-b border-black/[0.04] px-4',
           className,
         )}
       >
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] bg-primary text-[16px] font-bold text-white"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[9px] bg-primary text-[16px] font-bold text-white shadow-xs"
           >
             T
           </span>
@@ -49,7 +49,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
             type="button"
             aria-label="Open notes"
             onClick={() => navigate('/notes')}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface text-foreground transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <FileText className="h-[19px] w-[19px]" strokeWidth={1.9} />
           </button>
@@ -57,7 +57,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
             type="button"
             aria-label="Open profile"
             onClick={() => navigate('/profile')}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface text-foreground transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <User className="h-[19px] w-[19px]" strokeWidth={1.9} />
           </button>
@@ -69,7 +69,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-30 flex h-14 items-center justify-between bg-background/95 pr-4 pl-3 backdrop-blur',
+        'glass-bar sticky top-0 z-30 flex h-14 items-center justify-between border-b border-black/[0.04] pr-4 pl-3',
         className,
       )}
     >
@@ -78,7 +78,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
           type="button"
           aria-label="Go back"
           onClick={handleBack}
-          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-foreground transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <ChevronLeft className="h-5 w-5" strokeWidth={2.1} />
         </button>
@@ -93,7 +93,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
         type="button"
         aria-label="Go to Home"
         onClick={() => navigate('/')}
-        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-foreground transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-ring"
+        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
       >
         <Home className="h-[19px] w-[19px]" strokeWidth={1.9} />
       </button>

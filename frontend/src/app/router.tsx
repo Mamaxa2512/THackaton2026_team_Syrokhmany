@@ -46,6 +46,11 @@ const OrganizerOverviewPage = lazy(() =>
     default: m.OrganizerOverviewPage,
   })),
 )
+const OrganizerAttendancePage = lazy(() =>
+  import('@/pages/organizer-attendance-page').then((m) => ({
+    default: m.OrganizerAttendancePage,
+  })),
+)
 const OrganizerSendPage = lazy(() =>
   import('@/pages/organizer-send-page').then((m) => ({ default: m.OrganizerSendPage })),
 )
@@ -88,6 +93,10 @@ const router = createBrowserRouter([
       // Organizer routes
       { path: 'organizer/events/new', element: <EventDetailsPage /> },
       { path: 'organizer/events/:slug', element: <OrganizerOverviewPage /> },
+      {
+        path: 'organizer/events/:slug/attendance',
+        element: <OrganizerAttendancePage />,
+      },
       { path: 'organizer/events/:slug/edit', element: <EventDetailsPage /> },
       { path: 'organizer/events/:slug/send', element: <OrganizerSendPage /> },
       { path: 'organizer/events/:slug/tasks', element: <OrganizerTasksPage /> },

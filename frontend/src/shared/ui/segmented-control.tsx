@@ -25,7 +25,7 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        'grid rounded-[12px] bg-surface p-1',
+        'grid rounded-[14px] border border-black/[0.04] bg-muted/90 p-1 backdrop-blur-sm',
         options.length === 2 ? 'grid-cols-2' : 'grid-cols-3',
         className,
       )}
@@ -40,9 +40,9 @@ export function SegmentedControl<T extends string>({
             aria-checked={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              'min-h-[40px] cursor-pointer rounded-[10px] px-3 text-[14px] font-medium transition-all focus-visible:outline-2 focus-visible:outline-ring',
+              'min-h-[40px] cursor-pointer rounded-[10px] px-3 text-[14px] font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring',
               active
-                ? 'bg-background font-semibold text-foreground shadow-xs'
+                ? 'bg-white font-semibold text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
