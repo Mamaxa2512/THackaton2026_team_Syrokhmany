@@ -1,5 +1,6 @@
 """Queries for the `users` aggregate only."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -14,6 +15,14 @@ async def find_by_email(session: AsyncSession, email: str) -> User | None:
 
 async def find_by_id(session: AsyncSession, user_id: UUID) -> User | None:
     return await session.get(User, user_id)
+
+
+async def find_many_by_ids(session: AsyncSession, user_ids: Sequence[UUID]) -> Sequence[User]:
+    if not user_ids:
+        return []
+    return (
+        await session.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.id.asc()))
+    ).all()
 
 
 async def create(session: AsyncSession, email: str) -> User:
