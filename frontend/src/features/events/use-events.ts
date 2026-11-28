@@ -28,6 +28,7 @@ import {
   toggleAgendaSelection,
   updateEventChannelPreference,
 } from '@/shared/api/plan'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { listMyManagedOrganizers } from '@/shared/api/organizers'
 import { noteFoldersKey } from '@/features/notes/use-notes'
 
@@ -127,7 +128,7 @@ export function useEventUpdates(slug: string | undefined) {
   return useQuery({
     queryKey: eventsKeys.updates(slug ?? ''),
     queryFn: () => getEventUpdates(slug ?? ''),
-    enabled: Boolean(slug),
+    enabled: Boolean(slug) && USE_MOCK_API,
   })
 }
 

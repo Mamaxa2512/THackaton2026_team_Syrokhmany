@@ -4,6 +4,7 @@ import {
   useEventDetail,
   useSendEventNotification,
 } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/input'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
@@ -28,10 +29,11 @@ export function OrganizerSendPage() {
 
   const recipientCount =
     audience === 'ALL_REGISTERED'
-      ? (event?.registeredCount ?? 824)
-      : (event?.inPlansCount ?? 412)
+      ? (event?.registeredCount ?? (USE_MOCK_API ? 824 : null))
+      : (event?.inPlansCount ?? (USE_MOCK_API ? 412 : null))
 
   const canSend =
+    USE_MOCK_API &&
     message.trim().length > 0 &&
     (emailEnabled || pushEnabled) &&
     !sendMutation.isPending
@@ -46,6 +48,25 @@ export function OrganizerSendPage() {
       message,
     })
     showToast(`Notification sent to ${result.deliveredTo} attendees`, 'success')
+  }
+
+  if (!USE_MOCK_API) {
+    return (
+      <ScreenLayout
+        headerVariant="back"
+        title="Send notification"
+        tabRole="organizer"
+        activeTab="send"
+        eventSlug={slug}
+      >
+        <p
+          role="status"
+          className="mt-4 rounded-[16px] bg-surface p-4 text-[14px] text-muted-foreground"
+        >
+          Organizer broadcasts are not supported by the connected backend yet.
+        </p>
+      </ScreenLayout>
+    )
   }
 
   return (

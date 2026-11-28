@@ -3,13 +3,23 @@ import type {
   EventAttendeeRecord,
   EventDetail,
 } from '@/entities/domain'
-import { apiRequest, ApiError } from '@/shared/api/client'
+import { ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import {
   readMockDb,
   writeMockDb,
   type MockDatabase,
 } from '@/shared/api/mock-db'
+import { allPages, resolveEventId } from '@/shared/api/backend-events'
+
+interface BackendAttendee {
+  registrationId: string
+  userId: string
+  name: string | null
+  status: EventAttendeeRecord['status']
+  createdAt: string
+  checkedInAt: string | null
+}
 
 export function parseQrPassCode(rawInput: string): string {
   const trimmed = rawInput.trim()
@@ -114,9 +124,26 @@ export async function getEventAttendance(
     return buildAttendanceSummary(event, records)
   }
 
-  return apiRequest<AttendanceSummary>(
-    `/events/${encodeURIComponent(eventIdOrSlug)}/registrations`,
+  const eventId = await resolveEventId(eventIdOrSlug)
+  const attendees = await allPages<BackendAttendee>(
+    `/events/${encodeURIComponent(eventId)}/registrations`,
   )
+  const records: EventAttendeeRecord[] = attendees.map((attendee) => ({
+    ...attendee,
+    eventId,
+    name: attendee.name ?? 'Attendee',
+    role: 'ATTENDEE',
+  }))
+  return {
+    eventId,
+    eventSlug: eventIdOrSlug,
+    attendeesRegistered: records.length,
+    attendeesCheckedIn: records.filter((record) => record.checkedInAt !== null)
+      .length,
+    staffTotal: null,
+    staffCheckedIn: null,
+    records,
+  }
 }
 
 export async function checkInParticipant(
@@ -146,7 +173,7 @@ export async function checkInParticipant(
       (r) =>
         (payload.registrationId && r.registrationId === payload.registrationId) ||
         (normalizedCode &&
-          (r.passCode.toUpperCase() === normalizedCode ||
+          (r.passCode?.toUpperCase() === normalizedCode ||
             r.registrationId.toUpperCase() === normalizedCode)),
     )
 
@@ -195,14 +222,11 @@ export async function checkInParticipant(
     }
   }
 
-  return apiRequest<{
-    record: EventAttendeeRecord
-    alreadyCheckedIn: boolean
-    summary: AttendanceSummary
-  }>(`/events/${encodeURIComponent(eventIdOrSlug)}/check-in`, {
-    method: 'POST',
-    body: payload,
-  })
+  throw new ApiError(
+    501,
+    'ATTENDANCE_CHECK_IN_UNAVAILABLE',
+    'The backend can list attendees but does not support QR check-in yet.',
+  )
 }
 
 export async function undoCheckInParticipant(
@@ -250,10 +274,9 @@ export async function undoCheckInParticipant(
     return buildAttendanceSummary(event, records)
   }
 
-  return apiRequest<AttendanceSummary>(
-    `/events/${encodeURIComponent(eventIdOrSlug)}/registrations/${encodeURIComponent(registrationId)}/check-in`,
-    {
-      method: 'DELETE',
-    },
+  throw new ApiError(
+    501,
+    'ATTENDANCE_CHECK_IN_UNAVAILABLE',
+    'The backend does not support changing check-in status yet.',
   )
 }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import type { UserEventItem } from '@/entities/domain'
 import { useCurrentUser } from '@/features/auth/use-auth'
 import { useMyEvents } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { getEventPhase } from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
 import { EventCard } from '@/shared/ui/event-card'
@@ -94,7 +95,9 @@ export function HomePage() {
             {events.map((event) => {
               const phase = getEventPhase(event.startAt, event.endAt)
               const showFeedbackCta =
-                phase === 'ended' && event.role === 'PARTICIPANT'
+                USE_MOCK_API &&
+                phase === 'ended' &&
+                event.role === 'PARTICIPANT'
 
               return (
                 <div key={event.id} className="space-y-2.5">

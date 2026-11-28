@@ -118,8 +118,10 @@ export async function getEventUpdates(
     return { preferences, messages }
   }
 
-  return apiRequest<EventUpdatesResponse>(
-    `/events/${encodeURIComponent(eventSlugOrId)}/updates`,
+  throw new ApiError(
+    501,
+    'EVENT_UPDATES_UNAVAILABLE',
+    'Event updates are not supported by the backend yet.',
   )
 }
 
@@ -145,11 +147,9 @@ export async function updateEventChannelPreference(
     return next
   }
 
-  return apiRequest<EventUpdateChannelPrefs>(
-    `/events/${encodeURIComponent(eventSlugOrId)}/update-preferences`,
-    {
-      method: 'PATCH',
-      body: { [channel]: enabled },
-    },
+  throw new ApiError(
+    501,
+    'EVENT_UPDATES_UNAVAILABLE',
+    'Event update preferences are not supported by the backend yet.',
   )
 }

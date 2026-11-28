@@ -7,6 +7,7 @@ import {
   useNoteFolders,
   useReorderNoteFolders,
 } from '@/features/notes/use-notes'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { cn } from '@/shared/lib/cn'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
@@ -68,7 +69,9 @@ export function NotesPage() {
     >
       <div className="space-y-4 pt-2">
         <p className="text-[14px] leading-snug text-muted-foreground">
-          A folder is created automatically for every event you join or create.
+          {USE_MOCK_API
+            ? 'A folder is created automatically for every event you join or create.'
+            : 'Folders and notes are stored privately in this browser, not synced to the server.'}{' '}
           Drag cards by the grip handle to reorder.
         </p>
 

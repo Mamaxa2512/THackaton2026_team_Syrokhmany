@@ -528,10 +528,11 @@ export async function inviteTeammate(
     return member
   }
 
-  return apiRequest<EventTeamMember>(`/events/${eventId}/staff`, {
-    method: 'POST',
-    body: { email, role: roleLabel },
-  })
+  throw new ApiError(
+    501,
+    'EVENT_STAFF_UNAVAILABLE',
+    'Event-specific staff invitations are not supported by the backend yet.',
+  )
 }
 
 export async function sendEventNotification(
@@ -567,12 +568,10 @@ export async function sendEventNotification(
     return { deliveredTo: deliveredTo ?? 0 }
   }
 
-  return apiRequest<{ deliveredTo: number }>(
-    `/events/${eventId}/notifications`,
-    {
-      method: 'POST',
-      body: payload,
-    },
+  throw new ApiError(
+    501,
+    'EVENT_BROADCAST_UNAVAILABLE',
+    'Organizer broadcasts are not supported by the backend yet.',
   )
 }
 
@@ -602,8 +601,9 @@ export async function submitEventFeedback(
     return record
   }
 
-  return apiRequest<EventFeedbackRecord>(`/events/${eventId}/feedback`, {
-    method: 'POST',
-    body: payload,
-  })
+  throw new ApiError(
+    501,
+    'EVENT_FEEDBACK_UNAVAILABLE',
+    'Event feedback is not supported by the backend yet.',
+  )
 }

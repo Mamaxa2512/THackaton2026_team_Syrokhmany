@@ -6,6 +6,8 @@ import {
   useCheckInParticipant,
   useEventDetail,
 } from '@/features/events/use-events'
+import { ApiError } from '@/shared/api/client'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { formatTimeInTimezone } from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
 import { QrCode } from '@/shared/ui/qr-code'
@@ -25,7 +27,7 @@ export function EventPassPage() {
 
   const [passMode, setPassMode] = useState<PassMode>('ATTENDEE')
 
-  const isStaff = event?.role === 'ORGANIZER'
+  const isStaff = USE_MOCK_API && event?.role === 'ORGANIZER'
   const eventTitle = event?.title ?? 'Telekom Developer Day'
   const attendeeName = user?.name || 'Your name'
   const hall = event?.venue?.hall ?? 'Hall A'
@@ -36,8 +38,8 @@ export function EventPassPage() {
 
   const activePassCode =
     passMode === 'STAFF' && isStaff
-      ? (myStaffMember?.passCode ?? event?.myPassCode ?? 'STF-DT-0001')
-      : (event?.myPassCode ?? event?.registrationId ?? 'DT-PASS-GUEST')
+      ? (myStaffMember?.passCode ?? event?.myPassCode ?? '')
+      : (event?.myPassCode ?? event?.registrationId ?? '')
 
   const origin =
     typeof window !== 'undefined'
@@ -51,11 +53,12 @@ export function EventPassPage() {
       : (event?.myCheckedInAt ?? null)
 
   const handleCopyLink = async () => {
+    if (!activePassCode) return
     try {
       await navigator.clipboard.writeText(qrCheckInUrl)
       showToast('Check-in QR link copied', 'success')
     } catch {
-      showToast(`Pass code: ${activePassCode}`)
+      showToast(`Registration reference: ${activePassCode}`)
     }
   }
 
@@ -70,8 +73,12 @@ export function EventPassPage() {
           : 'Pass scanned at entrance — checked in!',
         result.alreadyCheckedIn ? 'default' : 'success',
       )
-    } catch {
-      showToast('Pass verified offline', 'success')
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Could not verify this pass.'
+      showToast(message, 'error')
     }
   }
 
@@ -101,20 +108,28 @@ export function EventPassPage() {
             {eventTitle}
           </p>
 
-          <div className="mt-5">
-            <QrCode
-              value={qrCheckInUrl}
-              size={200}
-              label={`Check-in QR code ${activePassCode}`}
-            />
-          </div>
+          {activePassCode ? (
+            <div className="mt-5">
+              <QrCode
+                value={qrCheckInUrl}
+                size={200}
+                label={`${
+                  USE_MOCK_API ? 'Check-in QR code' : 'Registration QR code'
+                } ${activePassCode}`}
+              />
+            </div>
+          ) : (
+            <p className="mt-5 rounded-[12px] bg-white/10 px-4 py-3 text-[13px] text-white/80">
+              Register for this event to view your pass.
+            </p>
+          )}
 
           <h2 className="mt-5 text-[22px] font-bold tracking-tight text-white">
             {attendeeName}
           </h2>
 
           <p className="mt-1 font-mono text-[13px] tracking-wider text-white/65">
-            {activePassCode}
+            {activePassCode || 'No active registration'}
           </p>
 
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
@@ -143,7 +158,11 @@ export function EventPassPage() {
         </section>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <Button variant="secondary" onClick={() => void handleCopyLink()}>
+          <Button
+            variant="secondary"
+            disabled={!activePassCode}
+            onClick={() => void handleCopyLink()}
+          >
             <Copy className="h-4 w-4" aria-hidden="true" />
             Copy QR link
           </Button>
@@ -157,21 +176,30 @@ export function EventPassPage() {
               <ScanLine className="h-4 w-4" aria-hidden="true" />
               Open scanner
             </Button>
-          ) : (
+          ) : USE_MOCK_API ? (
             <Button
               variant="outline"
-              disabled={checkInMutation.isPending}
+              disabled={!activePassCode || checkInMutation.isPending}
               onClick={() => void handleDemoCheckIn()}
             >
               <ScanLine className="h-4 w-4" aria-hidden="true" />
               Simulate scan
             </Button>
+          ) : null}
+          {!USE_MOCK_API && activePassCode && (
+            <p
+              role="status"
+              className="col-span-2 rounded-[12px] bg-surface px-3 py-2 text-center text-[12px] text-muted-foreground"
+            >
+              The connected backend does not support QR check-in yet.
+            </p>
           )}
         </div>
 
         <p className="text-[14px] leading-snug text-muted-foreground">
-          Show this scannable QR pass at the {hall} entrance. Generated locally
-          on your device — works offline.
+          {USE_MOCK_API
+            ? `Show this scannable QR pass at the ${hall} entrance. Generated locally on your device — works offline.`
+            : 'This QR code contains your registration reference. The connected backend does not yet support check-in scanning.'}
         </p>
       </div>
     </ScreenLayout>

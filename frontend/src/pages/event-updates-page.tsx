@@ -4,6 +4,7 @@ import {
   useEventUpdates,
   useToggleUpdateChannel,
 } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { formatRelativeLabel, formatTimeInTimezone, getUserTimezone } from '@/shared/lib/date'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
 import { Switch } from '@/shared/ui/switch'
@@ -69,6 +70,26 @@ export function EventUpdatesPage() {
       return formatTimeInTimezone(iso, userTz)
     }
     return label
+  }
+
+  if (!USE_MOCK_API) {
+    return (
+      <ScreenLayout
+        headerVariant="back"
+        title="Updates"
+        tabRole="attendee"
+        activeTab="updates"
+        eventSlug={slug}
+      >
+        <p
+          role="status"
+          className="mt-4 rounded-[16px] bg-surface p-4 text-[14px] text-muted-foreground"
+        >
+          Event update feeds and preferences are not supported by the connected
+          backend yet.
+        </p>
+      </ScreenLayout>
+    )
   }
 
   return (

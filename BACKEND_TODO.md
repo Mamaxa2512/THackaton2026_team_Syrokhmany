@@ -217,5 +217,6 @@ The Home screen displays a **"Share feedback"** CTA for ended events where the u
 ## 4. Integration Checklist (When Switching Frontend Off Mocks)
 
 - Frontend mock switch lives in `frontend/src/shared/api/config.ts` (`USE_MOCK_API`).
-- Every API function in `frontend/src/shared/api/` (`auth.ts`, `events.ts`, `attendance.ts`, `calendar.ts`) is already structured to call `apiRequest` with `credentials: "include"` and `VITE_API_BASE_URL` (default `/api/v1`).
+- The API base URL is `VITE_API_URL` (default `/api/v1`); authenticated requests use `credentials: "include"`.
+- In live mode, notes and folders remain in browser `localStorage`, and attendance is read-only through the existing paginated registrations endpoint. QR check-in and other writes without backend endpoints are unavailable and must not be presented as successful.
 - Ensure CORS (`allow_credentials=True`) and `CSRF Origin` allow the frontend dev/demo origin (`http://localhost:5173` and the demo HTTPS domain).

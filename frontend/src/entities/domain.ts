@@ -229,12 +229,12 @@ export interface EventAttendeeRecord {
   eventId: string
   userId: string
   name: string
-  email: string
+  email?: string | null
   company?: string | null
   role: AttendancePersonRole
   roleLabel?: string
   status: RegistrationStatus
-  passCode: string
+  passCode?: string
   createdAt: string
   checkedInAt: string | null
 }
@@ -244,8 +244,8 @@ export interface AttendanceSummary {
   eventSlug: string
   attendeesRegistered: number
   attendeesCheckedIn: number
-  staffTotal: number
-  staffCheckedIn: number
+  staffTotal: number | null
+  staffCheckedIn: number | null
   records: EventAttendeeRecord[]
 }
 
