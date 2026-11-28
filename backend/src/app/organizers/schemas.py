@@ -1,0 +1,54 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import EmailStr, Field
+
+from app.core.schemas import CamelModel
+from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
+
+
+class OrganizerCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    slug: str = Field(min_length=1, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str | None = Field(default=None, max_length=10000)
+    logo_url: str | None = Field(default=None, max_length=500)
+
+
+class OrganizerRead(OrganizerCreate):
+    id: UUID
+    status: OrgStatus
+    created_at: datetime
+
+
+class MemberRead(CamelModel):
+    id: UUID
+    organizer_id: UUID
+    user_id: UUID
+    role: OrganizerRole
+    status: MembershipStatus
+    since: datetime
+
+
+class MemberUpdate(CamelModel):
+    role: OrganizerRole
+
+
+class InvitationCreate(CamelModel):
+    email: EmailStr
+    role: OrganizerRole
+
+
+class InvitationRead(CamelModel):
+    id: UUID
+    organizer_id: UUID
+    user_id: UUID
+    role: OrganizerRole
+    created_at: datetime
+    expires_at: datetime
+    accepted_at: datetime | None
+
+
+class InvitationAccept(CamelModel):
+    status: Literal["ACCEPTED"]
+    token: str = Field(min_length=43, max_length=128)

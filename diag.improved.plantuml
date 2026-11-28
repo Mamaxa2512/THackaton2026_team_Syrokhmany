@@ -66,6 +66,15 @@ package "Organizers" {
     - createdAt: datetime
   }
 
+  class OrganizerInvitation {
+    - id: UUID
+    - role: OrganizerRole
+    - tokenHash: str <<unique>>
+    - createdAt: datetime
+    - expiresAt: datetime
+    - acceptedAt: datetime
+  }
+
   class OrganizerMembership {
     - role: OrganizerRole
     - status: MembershipStatus
@@ -379,6 +388,8 @@ User "1" --> "*" PushSubscription : devices
 
 Organizer "1" *-- "*" OrganizerMembership : members
 OrganizerMembership "*" --> "1" User : user
+Organizer "1" *-- "*" OrganizerInvitation : invitations
+OrganizerInvitation "*" --> "1" User : recipient
 Organizer "1" --> "*" Event : owns
 Organizer "1" --> "*" EventSeries : runs
 

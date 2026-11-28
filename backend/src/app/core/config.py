@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +24,7 @@ class Settings(BaseSettings):
     session_ttl_days: int = 30
     login_code_ttl_minutes: int = 10
     login_code_max_attempts: int = 5
+    organizer_invitation_ttl_hours: int = Field(default=72, ge=1, le=720)
 
     smtp_host: str = "localhost"
     smtp_port: int = 1025
