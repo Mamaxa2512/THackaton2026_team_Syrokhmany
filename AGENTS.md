@@ -7,8 +7,9 @@ Read this file before any task. If a task contradicts it, ask first.
 
 ## 1. What this product is
 
-An event platform: public catalog, attendee registration, a personal agenda plan,
-notifications, organizer teams, staff tasks, and a read-only on-site perks catalog. A PWA.
+An event platform built primarily for **Deutsche Telekom** events: public catalog, attendee registration,
+a personal agenda plan, notifications, organizer teams, staff tasks, and a read-only on-site perks catalog.
+A mobile-first PWA.
 
 ### Locked product decisions
 
@@ -22,12 +23,13 @@ Do not revisit these without an explicit request:
 - **An organizer is a team.** `Organizer` owns events; `EventStaff` grants access to a single event.
 - **Event phase is not stored.** `upcoming / live / ended` is derived from `startAt` / `endAt`.
 - **No pre-publication moderation.** Event statuses are `DRAFT / PUBLISHED / CANCELLED`.
-- **PWA without offline support.** Manifest, installability, and Web Push only. No data cache, no IndexedDB.
+- **PWA with read-only offline support.** Manifest, installability, Web Push, precached app shell,
+  and `localStorage`-persisted TanStack Query cache so attendees can view cached schedules offline.
 - **On-site perks are a read-only catalog.** `EventPerk` lists merch, drinks, food,
   and services available at the venue. No claims, no stock tracking, no reservations, no payments.
 - **Notifications:** email is the default channel, Web Push is optional. Push is per-slot,
   email is a digest; changes and cancellations go out immediately.
-- **Out of scope:** payments, tickets, seat booking, waitlist, chat, offline mode,
+- **Out of scope:** payments, paid tickets, seat booking, waitlist, chat,
   hackathon judging, merch orders and stock.
 
 The domain model lives in `diag.improved.plantuml`. It is the source of truth.
@@ -50,14 +52,14 @@ file and say so.
 | Email (dev) | Mailpit |
 | Containers | Docker Compose |
 
-The frontend package manager is **npm**. Do not mix in pnpm/yarn.
+The frontend package manager is **bun**. Do not mix in npm/pnpm/yarn.
 The backend package manager is **uv**. Dependencies go only through `pyproject.toml` + `uv.lock`.
 
 ---
 
 ## 3. Repository layout
 
-Current state: `backend/src` is a scaffold, `frontend` does not exist yet.
+Current state: `backend/src` and `frontend` are initialized scaffolds.
 Target layout:
 
 ```
@@ -74,21 +76,29 @@ Target layout:
 │       ├── alembic/
 │       │   └── versions/
 │       ├── app/
-│       │   ├── main.py
-│       │   ├── core/          # config, security, errors, logging
-│       │   ├── db/            # base, session
-│       │   ├── models/        # SQLAlchemy
-│       │   ├── schemas/       # Pydantic
-│       │   ├── api/
-│       │   │   ├── deps.py
-│       │   │   └── routers/
-│       │   ├── services/      # business logic
-│       │   ├── repositories/  # data access
-│       │   └── workers/       # notification scheduler
+│       │   ├── main.py        # app factory and lifespan
+│       │   ├── api.py         # assembly of /api/v1 routers
+│       │   ├── core/          # config, errors, logging, security, health
+│       │   ├── db/            # declarative base, engine, session
+│       │   ├── users/         # User, PushSubscription
+│       │   ├── auth/          # AuthToken, AuthSession, sign-in
+│       │   ├── organizers/    # Organizer, OrganizerMembership, EventStaff
+│       │   ├── events/        # Event, Venue, Room, EventPerk
+│       │   ├── agenda/        # AgendaItem, Session, TimeSlot, Speaker
+│       │   ├── participation/ # EventRegistration, AgendaSelection
+│       │   ├── tasks/         # Task
+│       │   └── notifications/ # ScheduledNotification, channels, worker
 │       └── tests/
 │           ├── conftest.py
-│           ├── unit/
-│           └── integration/
+│           ├── users/
+│           ├── auth/
+│           ├── organizers/
+│           ├── events/
+│           ├── agenda/
+│           ├── participation/
+│           ├── tasks/
+│           ├── notifications/
+│           └── integration/   # flows that span several domains
 └── frontend/
     ├── package.json
     ├── vite.config.ts
@@ -101,22 +111,77 @@ Target layout:
         └── shared/    # api, ui, lib, i18n
 ```
 
+The backend is **domain-driven**. Each domain is a package with the same
+internal shape, and files appear as the domain grows:
+
+```
+app/<domain>/
+├── models.py        # SQLAlchemy models of the aggregate
+├── schemas.py       # Pydantic request / response
+├── repository.py    # queries for this aggregate only
+├── service.py       # use cases and transaction boundary
+├── router.py        # HTTP, no business logic
+├── dependencies.py  # access checks (when needed)
+└── exceptions.py    # domain errors (when needed)
+```
+
 `main.py` moves from `backend/src` to `backend/src/app/main.py`.
 
 ---
 
 ## 4. Backend rules
 
-### Layers
+### Domains and layers
+
+Everything about one aggregate lives in one package. Inside a domain the flow is:
 
 ```
-router (HTTP) → service (business logic) → repository (data)
+router (HTTP) → service (use case) → repository (data)
 ```
+
+Dependency direction is one-way. A domain may import `core`, `db`, and the **service**
+of a lower domain — never another domain's `repository` or `models`.
+SQLAlchemy relationships across domains use string names and `TYPE_CHECKING`
+to avoid circular imports.
+
+```
+core, db
+  ↑
+users
+  ↑
+auth
+  ↑
+organizers
+  ↑
+events
+  ↑
+agenda
+  ↑
+participation
+  ↑
+tasks
+  ↑
+notifications
+```
+
+- `users` — profile, devices and personal settings (`User`, `PushSubscription`).
+- `auth` — sign-in mechanics (`AuthToken`, `AuthSession`, codes, passwords). Depends on `users`.
+- `organizers` — teams and access (`Organizer`, `OrganizerMembership`, `EventStaff`).
+- `events` — catalog and venue (`Event`, `Venue`, `Room`, `EventPerk`).
+- `agenda` — program (`AgendaItem`, `Session`, `TimeSlot`, `Track`, `Speaker`).
+- `participation` — attendee actions (`EventRegistration`, `AgendaSelection`).
+- `tasks` — staff tasks (`Task`).
+- `notifications` — scheduling and channels; the topmost domain, nobody imports it.
+
+Rules:
 
 - Routers contain **no** business logic: only validation, a service call, and a response.
 - Services know nothing about `Request`/`Response` and never return ORM models outward.
 - Repositories are the only place with SQLAlchemy queries.
 - Pydantic schemas are separate from ORM. ORM is never serialized directly.
+- `core/` holds only cross-cutting code with no domain logic.
+- `db/base.py` defines `Base`; every domain model is imported before Alembic autogenerate.
+- If two domains need a shared type, it goes to `core/`, not into one of the domains.
 
 ### SQLAlchemy 2.0
 
@@ -170,7 +235,7 @@ router (HTTP) → service (business logic) → repository (data)
 
 - TypeScript `strict: true`. `any` is forbidden; `unknown` + narrowing is fine.
 - Function components and hooks. Business logic lives in hooks/services, not in JSX.
-- Server state — **TanStack Query**. No Redux for server data.
+- Server state — **TanStack Query** (with `localStorage` persistence for offline viewing). No Redux for server data.
   Local state — `useState` / context, and only when necessary.
 - One typed API client in `shared/api`. `fetch` with `credentials: "include"`.
   Errors are normalized to a single type.
@@ -184,14 +249,15 @@ router (HTTP) → service (business logic) → repository (data)
 ### PWA
 
 - `manifest.json` + icons, `display: standalone`.
-- The service worker handles **only** `push` and `notificationclick`. No response caching.
+- App shell precaching via `vite-plugin-pwa` + `localStorage` TanStack Query cache for read-only offline access.
+- Handle `push` and `notificationclick` for Web Push notifications.
 - Ask for push permission after a user action, never on the first screen.
 - On iOS, push works only for an installed PWA — show a hint.
 - Revoke `PushSubscription` on logout.
 
 ### i18n and time
 
-- Languages: EN / SK / RU. Strings live in dictionaries, not in JSX.
+- Languages: EN first (dictionary-based in `shared/i18n`, structured to add SK / RU easily). Strings live in dictionaries, not in JSX.
 - Dates and times via `Intl`, in the event timezone and the user's local timezone.
 - The timezone is detected from the browser, never asked.
 
@@ -220,6 +286,8 @@ router (HTTP) → service (business logic) → repository (data)
 - `pytest` + `pytest-asyncio` + `httpx.AsyncClient`.
 - Integration tests hit a **real PostgreSQL** (a dedicated test database),
   not SQLite and not mocks. Each test runs in a transaction that is rolled back.
+- `tests/` mirrors `app/`: `tests/auth/`, `tests/events/`, and so on.
+  Flows that span domains live in `tests/integration/`.
 - Mock only external systems: email delivery and Web Push (behind interfaces).
 - Test data comes from factories (`polyfactory` or our own), never copy-pasted dicts.
 - Required coverage before merge:
@@ -287,11 +355,11 @@ uv run mypy app
 
 ```bash
 cd frontend
-npm install
-npm run dev
-npm run build
-npm run test
-npm run lint
+bun install
+bun run dev
+bun run build
+bun run test
+bun run lint
 ```
 
 ### Infrastructure
@@ -309,7 +377,7 @@ A task is done when:
 - [ ] the code builds and runs;
 - [ ] `pytest` is green and new scenarios are covered;
 - [ ] `ruff check`, `ruff format --check`, `mypy` pass;
-- [ ] `npm run lint`, `npm run build`, `npm run test` pass;
+- [ ] `bun run lint`, `bun run build`, `bun run test` pass;
 - [ ] an Alembic migration exists if the schema changed;
 - [ ] no secrets, debug prints, or dead code;
 - [ ] OpenAPI reflects the changes;
@@ -332,8 +400,9 @@ A task is done when:
 1. Read `AGENTS.md` and `diag.improved.plantuml`.
 2. Check that the task is in scope for the MVP. If not, say so; do not implement it silently.
 3. Do not change the domain model without explicit agreement.
-4. Follow the existing layers and patterns; do not introduce a new style in a single file.
-5. Write the test together with the code, not "later".
-6. Run the quality gates before finishing.
-7. Do not rebuild the diagram PNG.
-8. When something is ambiguous, ask instead of guessing.
+4. Follow the existing domain boundaries and patterns; do not introduce a new style in a single file.
+5. Import another domain through its service, never through its repository or models.
+6. Write the test together with the code, not "later".
+7. Run the quality gates before finishing.
+8. Do not rebuild the diagram PNG.
+9. When something is ambiguous, ask instead of guessing.
