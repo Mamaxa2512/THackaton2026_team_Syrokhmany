@@ -63,3 +63,6 @@ test-results/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Local agent skills
+skills/
