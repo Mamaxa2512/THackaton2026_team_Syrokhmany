@@ -59,6 +59,7 @@ class AgendaService:
         session = item.session
         return AgendaItemRead(
             id=item.id,
+            event_id=item.event_id,
             title=item.title,
             type=item.type,
             order=item.order,

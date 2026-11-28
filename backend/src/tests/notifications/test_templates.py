@@ -201,6 +201,7 @@ def test_plan_calendar_contains_only_selected_items() -> None:
     event = make_event()
     selected = AgendaItemRead(
         id=uuid4(),
+        event_id=event.id,
         title="Opening keynote",
         type=AgendaItemType.MAIN_PROGRAM,
         order=0,
