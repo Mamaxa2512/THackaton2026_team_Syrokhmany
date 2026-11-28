@@ -8,6 +8,16 @@ export function getUserTimezone(): string {
 }
 
 /**
+ * Formats an ISO timestamp in the browser's local timezone.
+ */
+export function formatLocalDateTime(isoDate: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(isoDate))
+}
+
+/**
  * Formats an ISO UTC timestamp in a given IANA timezone using native Intl.
  */
 export function formatTimeInTimezone(

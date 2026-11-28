@@ -208,3 +208,21 @@ export interface ScheduledNotification {
   sentAt: string | null
   params: Record<string, unknown>
 }
+
+export type CalendarProvider = 'GOOGLE' | 'MICROSOFT'
+export type CalendarConnectionStatus =
+  | 'ACTIVE'
+  | 'REAUTH_REQUIRED'
+  | 'REVOKED'
+  | 'ERROR'
+
+export interface CalendarConnection {
+  id: string
+  provider: CalendarProvider
+  account: string
+  status: CalendarConnectionStatus
+  syncEnabled: boolean
+  lastSyncedAt: string | null
+  createdAt: string
+  missingEventCount: number
+}

@@ -34,6 +34,22 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = "mailto:admin@example.com"
 
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/calendar-connections/callback/google"
+
+    microsoft_client_id: str = ""
+    microsoft_client_secret: str = ""
+    microsoft_tenant_id: str = "common"
+    microsoft_redirect_uri: str = (
+        "http://localhost:8000/api/v1/calendar-connections/callback/microsoft"
+    )
+
+    calendar_token_encryption_key: str = ""
+    calendar_oauth_state_ttl_minutes: int = 10
+    calendar_reconcile_interval_minutes: int = 15
+    calendar_app_calendar_name: str = "Event Experience — My Plan"
+
     @property
     def cookie_secure(self) -> bool:
         return self.app_env != "local"

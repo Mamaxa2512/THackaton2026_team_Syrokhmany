@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
 from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
 from app.auth.models import AuthSession, AuthToken, AuthTokenPurpose
+from app.calendars.enums import CalendarConnectionStatus, CalendarProviderName
+from app.calendars.models import CalendarConnection
 from app.core.enums import Language
 from app.core.security import hash_code, hash_session_token
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
@@ -351,3 +353,23 @@ async def create_scheduled_notification(
     }
     values.update(overrides)
     return await create(session, ScheduledNotification, **values)
+
+
+async def create_calendar_connection(
+    session: AsyncSession,
+    user: User,
+    *,
+    provider: CalendarProviderName = CalendarProviderName.GOOGLE,
+    provider_account_id: str = "attendee@example.com",
+    **overrides: Any,
+) -> CalendarConnection:
+    values: dict[str, Any] = {
+        "user_id": user.id,
+        "provider": provider,
+        "provider_account_id": provider_account_id,
+        "status": CalendarConnectionStatus.ACTIVE,
+        "sync_enabled": True,
+        "scopes": [],
+    }
+    values.update(overrides)
+    return await create(session, CalendarConnection, **values)
