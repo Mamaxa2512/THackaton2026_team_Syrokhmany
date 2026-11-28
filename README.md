@@ -50,7 +50,7 @@ Prerequisites: Docker with Compose v2.
 ```bash
 cp .env.example .env        # once; adjust ports/secrets if needed
 docker compose up --build   # add -d to run in the background
-docker compose ps           # db + api healthy, mailpit + web running
+docker compose ps           # db + api healthy; mailpit, web and both workers running
 ```
 
 Open http://localhost:8080. Set `WEB_PORT` in `.env` to publish another port, for example

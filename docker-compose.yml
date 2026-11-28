@@ -1,3 +1,26 @@
+# Shared configuration for the one-shot worker CLIs. They reuse the API image,
+# env and live source mount, but wait for the API to become healthy so the
+# schema has been migrated before the first run.
+x-worker-base: &worker-base
+  build:
+    context: ./backend/src
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-eventsys}:${POSTGRES_PASSWORD:-eventsys}@db:5432/${POSTGRES_DB:-eventsys}
+    SMTP_HOST: mailpit
+    SMTP_PORT: 1025
+    APP_URL: http://localhost:${WEB_PORT:-8080}
+  volumes:
+    - ./backend/src/app:/app/app
+  depends_on:
+    api:
+      condition: service_healthy
+    mailpit:
+      condition: service_started
+
 services:
   db:
     image: postgres:16-alpine
@@ -67,6 +90,20 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+
+  calendar-worker:
+    <<: *worker-base
+    # One reconcile pass per tick. `sleep` must run in the background so a TERM
+    # interrupts `wait` immediately and sh exits; a TERM during the Python pass
+    # is handled after that pass commits, so no half-finished job is retried.
+    command: sh -c 'trap "exit 0" TERM INT; while true; do python -m app.calendars --reconcile; sleep $${CALENDAR_RECONCILE_INTERVAL_MINUTES:-15}m & wait $$!; done'
+    stop_grace_period: 60s
+
+  notifications-worker:
+    <<: *worker-base
+    # PLAN_DIGEST is idempotent via dedupeKey, so hourly polling is safe.
+    command: sh -c 'trap "exit 0" TERM INT; while true; do python -m app.notifications; sleep 3600 & wait $$!; done'
+    stop_grace_period: 60s
 
   web:
     build:
