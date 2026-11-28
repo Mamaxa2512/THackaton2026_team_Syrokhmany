@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
-from app.organizers.models import Organizer, OrganizerInvitation, OrganizerMembership
+from app.organizers.models import EventStaff, Organizer, OrganizerInvitation, OrganizerMembership
 
 
 class OrganizerRepository:
@@ -30,6 +30,16 @@ class OrganizerRepository:
             .where(
                 OrganizerMembership.organizer_id == organizer_id,
                 OrganizerMembership.user_id == user_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+
+    async def get_event_staff(self, event_id: UUID, user_id: UUID) -> EventStaff | None:
+        return await self._session.scalar(
+            select(EventStaff)
+            .where(
+                EventStaff.event_id == event_id,
+                EventStaff.user_id == user_id,
             )
             .execution_options(populate_existing=True)
         )

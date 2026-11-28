@@ -69,6 +69,16 @@ class EventRepository:
         )
         return await self._session.scalar(statement)
 
+    async def list_events_by_ids(self, event_ids: Sequence[UUID]) -> Sequence[Event]:
+        if not event_ids:
+            return []
+        statement = (
+            select(Event)
+            .options(selectinload(Event.organizer), selectinload(Event.venue))
+            .where(Event.id.in_(event_ids))
+        )
+        return (await self._session.scalars(statement)).all()
+
     async def list_events_overlapping(
         self,
         *,

@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import EmailStr, Field
 
 from app.core.schemas import CamelModel
-from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
 
 
 class OrganizerCreate(CamelModel):
@@ -42,6 +42,14 @@ class MemberRead(CamelModel):
 
 class MemberUpdate(CamelModel):
     role: OrganizerRole
+
+
+class EventStaffRead(CamelModel):
+    id: UUID
+    event_id: UUID
+    user_id: UUID
+    role: EventRole
+    since: datetime
 
 
 class InvitationCreate(CamelModel):

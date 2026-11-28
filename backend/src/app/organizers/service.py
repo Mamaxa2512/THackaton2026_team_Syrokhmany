@@ -12,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.email import EmailMessage, EmailSender
 from app.core.errors import Conflict, Forbidden, NotFound
-from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
 from app.organizers.models import Organizer, OrganizerInvitation, OrganizerMembership
 from app.organizers.repository import OrganizerRepository
 from app.organizers.schemas import (
+    EventStaffRead,
     InvitationCreate,
     InvitationRead,
     MemberRead,
@@ -66,6 +67,19 @@ class OrganizerService:
         ):
             raise Forbidden("Insufficient team permissions", code="organizer_access_denied")
         return MemberRead.model_validate(member)
+
+    async def require_event_role(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        roles: frozenset[EventRole],
+    ) -> EventStaffRead:
+        """Allow access to a single event through an `EventStaff` assignment."""
+        self.require_active(user)
+        staff = await self._repository.get_event_staff(event_id, user.id)
+        if staff is None or staff.role not in roles:
+            raise Forbidden("Insufficient event permissions", code="event_access_denied")
+        return EventStaffRead.model_validate(staff)
 
     async def create_organizer(
         self,
