@@ -1,0 +1,22 @@
+# Local PostgreSQL dev cluster data / logs — never commit.
+.pgdata/
+.pglog/
+
+# Local environment overrides and secrets
+.env
+.env.local
+*.local.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
