@@ -21,6 +21,10 @@ class RateLimitRule:
 CODE_PER_EMAIL = RateLimitRule(limit=5, window=timedelta(minutes=15))
 CODE_PER_IP = RateLimitRule(limit=20, window=timedelta(minutes=15))
 SESSION_PER_EMAIL = RateLimitRule(limit=10, window=timedelta(minutes=15))
+# Password guessing is the risk; code sign-in is bounded at issuance and by
+# the 8-digit space. Kept generous because a venue NAT can put hundreds of
+# attendees behind one address: this is a brake, not a hard quota.
+PASSWORD_SESSION_PER_IP = RateLimitRule(limit=60, window=timedelta(minutes=15))
 CALENDAR_OAUTH_PER_USER = RateLimitRule(limit=10, window=timedelta(minutes=15))
 CALENDAR_OAUTH_PER_IP = RateLimitRule(limit=20, window=timedelta(minutes=15))
 CALENDAR_CALLBACK_PER_IP = RateLimitRule(limit=30, window=timedelta(minutes=15))
