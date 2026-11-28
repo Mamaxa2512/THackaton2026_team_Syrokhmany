@@ -1,4 +1,9 @@
+import re
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app.core.email import EmailMessage
 
 
 class HarnessBase(DeclarativeBase):
@@ -14,3 +19,35 @@ class HarnessRow(HarnessBase):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column()
+
+
+class FrozenClock:
+    """Deterministic clock for tests that depend on time."""
+
+    def __init__(self, now: datetime | None = None) -> None:
+        self._now = now or datetime.now(UTC)
+
+    def now(self) -> datetime:
+        return self._now
+
+    def advance(self, **delta: float) -> None:
+        self._now += timedelta(**delta)
+
+
+class FakeEmailSender:
+    """Captures outgoing email instead of talking to SMTP."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.messages: list[EmailMessage] = []
+
+    async def send(self, message: EmailMessage) -> None:
+        if self.fail:
+            raise RuntimeError("SMTP is down")
+        self.messages.append(message)
+
+    def last_code(self) -> str:
+        assert self.messages, "no email was sent"
+        match = re.search(r"\b(\d{8})\b", self.messages[-1].text)
+        assert match is not None, "the email does not contain an 8-digit code"
+        return match.group(1)

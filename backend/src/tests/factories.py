@@ -6,9 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
 from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
+from app.auth.models import AuthSession, AuthToken, AuthTokenPurpose
 from app.core.enums import Language
+from app.core.security import hash_code, hash_session_token
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
 from app.events.models import Event, EventPerk, Room, Venue
+from app.users.models import User, UserStatus
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
 
@@ -161,4 +164,63 @@ async def attach_speaker(
         session_id=session_item.agenda_item_id,
         speaker_id=speaker.id,
         role=role,
+    )
+
+
+async def create_user(
+    session: AsyncSession,
+    *,
+    email: str = "attendee@example.com",
+    status: UserStatus = UserStatus.ACTIVE,
+    **values: Any,
+) -> User:
+    return await create(
+        session,
+        User,
+        email=email,
+        status=status,
+        email_verified_at=datetime.now(UTC) if status is UserStatus.ACTIVE else None,
+        **values,
+    )
+
+
+async def create_login_token(
+    session: AsyncSession,
+    user: User,
+    *,
+    code: str = "12345678",
+    secret: str,
+    now: datetime | None = None,
+    ttl: timedelta = timedelta(minutes=10),
+    attempts: int = 0,
+) -> AuthToken:
+    created_at = now or datetime.now(UTC)
+    return await create(
+        session,
+        AuthToken,
+        user_id=user.id,
+        purpose=AuthTokenPurpose.LOGIN_CODE,
+        token_hash=hash_code(code, secret),
+        attempts=attempts,
+        expires_at=created_at + ttl,
+    )
+
+
+async def create_auth_session(
+    session: AsyncSession,
+    user: User,
+    *,
+    token: str = "test-session-token",
+    now: datetime | None = None,
+    ttl: timedelta = timedelta(days=30),
+    revoked_at: datetime | None = None,
+) -> AuthSession:
+    created_at = now or datetime.now(UTC)
+    return await create(
+        session,
+        AuthSession,
+        user_id=user.id,
+        token_hash=hash_session_token(token),
+        expires_at=created_at + ttl,
+        revoked_at=revoked_at,
     )
