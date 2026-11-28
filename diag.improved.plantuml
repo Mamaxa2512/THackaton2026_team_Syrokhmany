@@ -1,5 +1,5 @@
 @startuml
-title Digital Event Experience — Domain Model
+title Digital Event Experience — MVP Domain Model
 
 skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
@@ -7,31 +7,92 @@ skinparam nodesep 50
 skinparam ranksep 60
 hide empty members
 
+package "Identity & Access" {
+  class User {
+    - id: UUID
+    - email: str <<unique>>
+    - passwordHash: str
+    - name: str
+    - locale: Language
+    - timezone: str
+    - globalRole: GlobalRole
+    - status: UserStatus
+    - emailVerifiedAt: datetime
+    - notificationsEnabled: bool
+    - lastLoginAt: datetime
+    - createdAt: datetime
+    - deletedAt: datetime
+  }
+
+  class AuthToken {
+    - id: UUID
+    - purpose: AuthTokenPurpose
+    - tokenHash: str
+    - attempts: int
+    - expiresAt: datetime
+    - usedAt: datetime
+    - createdAt: datetime
+  }
+
+  class AuthSession {
+    - id: UUID
+    - tokenHash: str
+    - userAgent: str
+    - ip: str
+    - createdAt: datetime
+    - expiresAt: datetime
+    - revokedAt: datetime
+  }
+
+  class PushSubscription {
+    - id: UUID
+    - endpoint: str
+    - p256dh: str
+    - auth: str
+    - userAgent: str
+    - createdAt: datetime
+    - revokedAt: datetime
+  }
+}
+
+package "Organizers" {
+  class Organizer {
+    - id: UUID
+    - name: str
+    - slug: str <<unique>>
+    - description: text
+    - logoUrl: str
+    - status: OrgStatus
+    - createdAt: datetime
+  }
+
+  class OrganizerMembership {
+    - role: OrganizerRole
+    - status: MembershipStatus
+    - since: datetime
+  }
+}
+
 package "Event Catalog" {
   class Event {
     - id: UUID
-    - slug: str
+    - slug: str <<unique>>
     - title: str
     - description: text
     - type: EventType
     - status: EventStatus
+    - visibility: EventVisibility
     - startAt: datetime
     - endAt: datetime
     - timezone: str
     - defaultLanguage: Language
-    - capacity: int
+    - registrationRequired: bool
   }
 
   class EventSeries {
     - id: UUID
     - name: str
     - description: text
-  }
-
-  class EventTemplate {
-    - id: UUID
-    - name: str
-    - config: json
   }
 
   class Venue {
@@ -62,9 +123,7 @@ package "Schedule" {
     - description: text
     - format: SessionFormat
     - status: SessionStatus
-    - capacity: int
     - language: Language
-    - requiresRegistration: bool
     - onlineUrl: Url
   }
 
@@ -93,79 +152,49 @@ package "Schedule" {
   }
 }
 
-package "People & Registration" {
-  class User {
-    - id: UUID
-    - email: str
-    - name: str
-    - locale: Language
-    - timezone: str
-    - globalRole: GlobalRole
-  }
-
-  class EventMembership {
-    - role: EventRole
-    - since: datetime
-  }
-
+package "Participation" {
   class EventRegistration {
     - id: UUID
-    - ticketType: str
     - status: RegistrationStatus
     - createdAt: datetime
     - checkedInAt: datetime
   }
 
-  class SessionParticipation {
-    - status: RegistrationStatus
+  class EventStaff {
+    - role: EventRole
+    - since: datetime
+  }
+
+  class AgendaSelection {
     - createdAt: datetime
-    - attendedAt: datetime
   }
 }
 
-package "Engagement" {
-  class Announcement {
+package "Operations" {
+  class Task {
     - id: UUID
     - title: str
-    - body: text
-    - publishedAt: datetime
-    - priority: int
-  }
-
-  class Notification {
-    - id: UUID
-    - type: NotificationType
-    - payload: json
+    - description: text
+    - status: TaskStatus
+    - priority: TaskPriority
+    - dueAt: datetime
     - createdAt: datetime
-    - readAt: datetime
-  }
-
-  class Feedback {
-    - id: UUID
-    - targetType: FeedbackTarget
-    - rating: int
-    - comment: text
-    - createdAt: datetime
+    - completedAt: datetime
   }
 }
 
-package "Content (optional)" {
-  class File {
+package "Notifications" {
+  class ScheduledNotification {
     - id: UUID
-    - path: str
-    - name: str
-    - mimeType: str
-    - type: FileType
-    - visibility: Visibility
-    - uploadedAt: datetime
-  }
-
-  class Item {
-    - id: UUID
-    - name: str
-    - type: ItemType
-    - price: decimal
-    - stock: int
+    - type: NotificationType
+    - dedupeKey: str <<unique>>
+    - params: json
+    - sendAt: datetime
+    - status: NotificationStatus
+    - channel: DeliveryChannel
+    - sentAt: datetime
+    - error: str
+    - createdAt: datetime
   }
 }
 
@@ -175,29 +204,62 @@ package "Enums" {
     HACKATHON
     WORKSHOP
     GAMEJAM
+    MEETUP
     OTHER
   }
 
   enum EventStatus {
     DRAFT
-    PENDING
-    IN_PROGRESS
-    ENDED
+    PUBLISHED
     CANCELLED
-    MOVED
   }
 
-  enum EventRole {
-    PARTICIPANT
-    STAFF
-    SPEAKER
-    ORGANIZER
-    VOLUNTEER
+  enum EventVisibility {
+    PRIVATE
+    UNLISTED
+    PUBLIC
   }
 
   enum GlobalRole {
     USER
     ADMIN
+  }
+
+  enum UserStatus {
+    PENDING
+    ACTIVE
+    BLOCKED
+    DELETED
+  }
+
+  enum AuthTokenPurpose {
+    LOGIN_CODE
+    RESET_PASSWORD
+  }
+
+  enum OrgStatus {
+    ACTIVE
+    SUSPENDED
+  }
+
+  enum OrganizerRole {
+    OWNER
+    ADMIN
+    MANAGER
+    MEMBER
+  }
+
+  enum MembershipStatus {
+    INVITED
+    ACTIVE
+    REMOVED
+  }
+
+  enum EventRole {
+    LEAD
+    STAFF
+    VOLUNTEER
+    SPEAKER
   }
 
   enum AgendaItemType {
@@ -213,6 +275,7 @@ package "Enums" {
     WORKSHOP
     PANEL
     ROUNDTABLE
+    COMPETITION
     OTHER
   }
 
@@ -231,46 +294,48 @@ package "Enums" {
   }
 
   enum RegistrationStatus {
-    INTERESTED
     PENDING
     CONFIRMED
-    WAITLISTED
     CANCELLED
     ATTENDED
     NO_SHOW
   }
 
+  enum TaskStatus {
+    TODO
+    IN_PROGRESS
+    BLOCKED
+    DONE
+  }
+
+  enum TaskPriority {
+    LOW
+    NORMAL
+    HIGH
+    URGENT
+  }
+
   enum NotificationType {
+    SLOT_REMINDER
+    PLAN_DIGEST
     SCHEDULE_CHANGE
-    ANNOUNCEMENT
-    REMINDER
-    REGISTRATION
+    REGISTRATION_CONFIRMED
+    EVENT_REMINDER
+    TASK_ASSIGNED
+    TASK_DUE
+    EVENT_CANCELLED
   }
 
-  enum FeedbackTarget {
-    EVENT
-    SESSION
+  enum NotificationStatus {
+    SCHEDULED
+    SENT
+    FAILED
+    CANCELLED
   }
 
-  enum FileType {
-    PHOTO
-    MATERIAL
-    MAP
-    PRESENTATION
-    VIDEO
-    OTHER
-  }
-
-  enum Visibility {
-    PUBLIC
-    PARTICIPANTS
-    STAFF
-  }
-
-  enum ItemType {
-    MERCH
-    FOOD
-    OTHER
+  enum DeliveryChannel {
+    PUSH
+    EMAIL
   }
 
   enum Language {
@@ -281,10 +346,26 @@ package "Enums" {
   }
 }
 
+' ---------- Identity & Access ----------
+
+User "1" --> "*" AuthToken : tokens
+User "1" --> "*" AuthSession : sessions
+User "1" --> "*" PushSubscription : devices
+
+' ---------- Organizers ----------
+
+Organizer "1" *-- "*" OrganizerMembership : members
+OrganizerMembership "*" --> "1" User : user
+Organizer "1" --> "*" Event : owns
+Organizer "1" --> "*" EventSeries : runs
+
 ' ---------- Event catalog ----------
 
+Event "*" --> "1" Organizer : owner
+Event "*" --> "1" User : createdBy
+Event "0..1" --> "0..1" Event : rescheduledFrom
+
 EventSeries "1" --> "*" Event : groups
-EventTemplate "1" --> "*" Event : instantiates
 Venue "1" --> "*" Event : hosts
 Venue "1" *-- "*" Room : contains
 
@@ -300,45 +381,59 @@ Event "1" --> "*" Track : tracks
 Session "1" --> "*" SessionSpeaker : speakers
 SessionSpeaker "*" --> "1" Speaker : speaker
 
-' ---------- People and registration ----------
-
-Event "1" --> "*" EventMembership : members
-EventMembership "*" --> "1" User : user
-EventMembership "*" --> "1" Event : event
+' ---------- Participation ----------
 
 Event "1" --> "*" EventRegistration : registrations
 EventRegistration "*" --> "1" User : user
-EventRegistration "*" --> "1" Event : event
 
-Session "1" --> "*" SessionParticipation : participants
-SessionParticipation "*" --> "1" User : user
-SessionParticipation "*" --> "1" Session : session
+Event "1" --> "*" EventStaff : staff
+EventStaff "*" --> "1" User : user
 
-' ---------- Engagement ----------
+User "1" --> "*" AgendaSelection : personalPlan
+AgendaSelection "*" --> "1" AgendaItem : item
 
-Event "1" --> "*" Announcement : announcements
-Announcement "*" --> "1" Event : event
+' ---------- Operations ----------
 
-User "1" --> "*" Notification : receives
-Notification "*" --> "0..1" Event : about
+Event "1" --> "*" Task : tasks
+Task "*" --> "0..1" AgendaItem : about
+Task "*" --> "0..1" User : assignee
+Task "*" --> "1" User : createdBy
 
-User "1" --> "*" Feedback : writes
-Feedback "*" --> "0..1" Event : eventFeedback
-Feedback "*" --> "0..1" Session : sessionFeedback
+' ---------- Notifications ----------
 
-' ---------- Content ----------
-
-Event "1" --> "*" File : materials / photos
-Session "1" --> "*" File : materials
-Venue "1" --> "0..1" File : map
-Speaker "1" --> "0..1" File : photo
-User "1" --> "0..1" File : avatar
-
-Event "1" --> "*" Item : merch
+User "1" --> "*" ScheduledNotification : receives
+ScheduledNotification "*" --> "0..1" Event : event
+ScheduledNotification "*" --> "0..1" AgendaItem : agendaItem
+ScheduledNotification "*" --> "0..1" Task : task
 
 legend bottom
-  **MVP core:** Event Catalog, Schedule, People & Registration
-  **Enhancements:** Engagement, Content (optional)
+  **MVP core:** Identity & Access, Organizers, Event Catalog,
+  Schedule, Participation, Operations, Notifications
+
+  **Auth:** email is the identity — an attendee registers with email only,
+  a one-time code verifies it (passwordHash NULL); password is optional
+  and mainly for organizers
+  **Access:** browsing is public; organizer console needs membership;
+  event staff see only their assigned event
+  **Personal plan:** AgendaSelection is NOT a booking — no capacity,
+  no waitlist, no seat guarantee; requires a signed-in session
+  **Notifications:** email is the default channel; Web Push is optional
+  and needs an installed PWA; per-slot push, one PLAN_DIGEST per event
+  day, changes/cancellations go out immediately; .ics attached to emails
+  **PWA:** installable + Web Push; no offline cache
+  **Derived:** event phase (upcoming / live / ended) is computed
+  from startAt / endAt, not stored
+  **dedupeKey** keeps retries idempotent, e.g.
+  "{userId}:{agendaItemId}:SLOT_REMINDER"
+
+  **Constraints:** UNIQUE(user.email) · UNIQUE(organizer.slug) ·
+  UNIQUE(event.slug) · UNIQUE(authToken.tokenHash) ·
+  UNIQUE(authSession.tokenHash) · UNIQUE(pushSubscription.endpoint) ·
+  UNIQUE(notification.dedupeKey) ·
+  UNIQUE(organizerMembership.organizer, user) ·
+  UNIQUE(eventStaff.event, user) ·
+  UNIQUE(registration.event, user) ·
+  UNIQUE(agendaSelection.user, agendaItem)
 endlegend
 
 @enduml
