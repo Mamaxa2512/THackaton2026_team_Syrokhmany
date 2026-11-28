@@ -9,8 +9,8 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 
 from app.auth.dependencies import CurrentUserDep
-from app.core.dependencies import EmailSenderDep, SessionDep, SettingsDep
-from app.notifications.registration import register_and_confirm
+from app.core.dependencies import EmailSenderDep, SettingsDep
+from app.notifications.dependencies import RegistrationNotificationServiceDep
 from app.participation.schemas import RegistrationRead
 
 router = APIRouter()
@@ -25,7 +25,7 @@ router = APIRouter()
 async def register_for_event(
     event_id: UUID,
     response: Response,
-    session: SessionDep,
+    registration_service: RegistrationNotificationServiceDep,
     user: CurrentUserDep,
     sender: EmailSenderDep,
     settings: SettingsDep,
@@ -35,8 +35,7 @@ async def register_for_event(
     The confirmation email is sent immediately only when this call created
     the registration (or reactivated a cancelled one).
     """
-    result = await register_and_confirm(
-        session,
+    result = await registration_service.register_and_confirm(
         user=user,
         event_id=event_id,
         sender=sender,

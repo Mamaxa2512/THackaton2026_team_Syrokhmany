@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.notifications.digest import run_digest_job
+from app.notifications.digest import DigestService
 from tests.factories import create_agenda_item, create_agenda_selection, create_event, create_user
 from tests.support import FakeEmailSender
 from tests.utils import assert_response, sign_in
@@ -23,8 +23,7 @@ async def test_registration_then_day_digest(
     registration = await client.put(f"/api/v1/events/{event.id}/registrations/me")
     assert_response(registration, 201)
 
-    result = await run_digest_job(
-        db_session,
+    result = await DigestService(db_session).run_digest_job(
         email_sender,
         day=date(2026, 5, 1),
         now=datetime(2026, 5, 1, 8, 0, tzinfo=UTC),

@@ -6,8 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 
 from app.auth.dependencies import CurrentUserDep
-from app.core.dependencies import SessionDep, SettingsDep
-from app.participation import service
+from app.core.dependencies import SettingsDep
+from app.participation.dependencies import ParticipationServiceDep
 
 registration_router = APIRouter()
 plan_router = APIRouter()
@@ -20,10 +20,10 @@ plan_router = APIRouter()
 )
 async def cancel_registration(
     event_id: UUID,
-    session: SessionDep,
+    participation_service: ParticipationServiceDep,
     user: CurrentUserDep,
 ) -> Response:
-    await service.cancel_registration(session, user_id=user.id, event_id=event_id)
+    await participation_service.cancel_registration(user_id=user.id, event_id=event_id)
     return Response(status_code=204)
 
 
@@ -34,13 +34,12 @@ async def cancel_registration(
 )
 async def download_plan_calendar(
     event_id: Annotated[UUID, Query(alias="eventId")],
-    session: SessionDep,
+    participation_service: ParticipationServiceDep,
     user: CurrentUserDep,
     settings: SettingsDep,
 ) -> Response:
     """Return one VEVENT per selected slot for the given event."""
-    event, content = await service.build_plan_calendar(
-        session,
+    event, content = await participation_service.build_plan_calendar(
         user_id=user.id,
         event_id=event_id,
         app_url=settings.app_url,

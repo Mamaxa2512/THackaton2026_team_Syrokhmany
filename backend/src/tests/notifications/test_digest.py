@@ -7,7 +7,7 @@ from app.agenda.models import AgendaItem
 from app.core.enums import Language
 from app.events.enums import EventStatus
 from app.events.models import Event
-from app.notifications.digest import run_digest_job, schedule_day_digests, send_due_digests
+from app.notifications.digest import DigestService
 from app.notifications.enums import NotificationStatus
 from app.notifications.models import ScheduledNotification
 from app.participation.enums import RegistrationStatus
@@ -68,7 +68,9 @@ async def test_digest_contains_exactly_the_selected_slots_for_the_day(
         order=2,
     )
 
-    result = await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    result = await DigestService(db_session).run_digest_job(
+        email_sender, day=DIGEST_DAY, now=DIGEST_NOW
+    )
 
     assert result.scheduled == 1
     assert result.sent == 1
@@ -89,7 +91,7 @@ async def test_digest_times_are_rendered_in_the_user_timezone(
 ) -> None:
     await _prepare_day(db_session, timezone="America/New_York")
 
-    await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    await DigestService(db_session).run_digest_job(email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
 
     assert "05:00–06:00" in email_sender.messages[0].text
     assert "America/New_York" in email_sender.messages[0].text
@@ -101,7 +103,7 @@ async def test_digest_is_locale_aware(
 ) -> None:
     await _prepare_day(db_session, locale=Language.SK)
 
-    await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    await DigestService(db_session).run_digest_job(email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
 
     assert email_sender.messages[0].subject.startswith("Váš plán")
 
@@ -111,7 +113,7 @@ async def test_digest_dedupe_key_is_stable(
 ) -> None:
     user, event, _, _, _ = await _prepare_day(db_session)
 
-    assert await schedule_day_digests(db_session, DIGEST_DAY) == 1
+    assert await DigestService(db_session).schedule_day_digests(DIGEST_DAY) == 1
     notification = await db_session.scalar(select(ScheduledNotification))
     assert notification is not None
     assert notification.dedupe_key == (f"{user.id}:{event.id}:PLAN_DIGEST:{DIGEST_DAY.isoformat()}")
@@ -125,8 +127,12 @@ async def test_digest_is_not_duplicated_on_rerun(
 ) -> None:
     await _prepare_day(db_session)
 
-    first = await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
-    second = await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    first = await DigestService(db_session).run_digest_job(
+        email_sender, day=DIGEST_DAY, now=DIGEST_NOW
+    )
+    second = await DigestService(db_session).run_digest_job(
+        email_sender, day=DIGEST_DAY, now=DIGEST_NOW
+    )
 
     assert first.scheduled == 1
     assert first.sent == 1
@@ -143,7 +149,9 @@ async def test_digest_respects_notifications_enabled(
 ) -> None:
     await _prepare_day(db_session, notifications_enabled=False)
 
-    result = await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    result = await DigestService(db_session).run_digest_job(
+        email_sender, day=DIGEST_DAY, now=DIGEST_NOW
+    )
 
     assert result.scheduled == 0
     assert result.sent == 0
@@ -155,11 +163,13 @@ async def test_digest_is_cancelled_when_the_event_is_cancelled(
     email_sender: FakeEmailSender,
 ) -> None:
     _, event, _, _, _ = await _prepare_day(db_session)
-    assert await schedule_day_digests(db_session, DIGEST_DAY) == 1
+    assert await DigestService(db_session).schedule_day_digests(DIGEST_DAY) == 1
     event.status = EventStatus.CANCELLED
     await db_session.flush()
 
-    result = await send_due_digests(db_session, email_sender, now=DIGEST_NOW, day=DIGEST_DAY)
+    result = await DigestService(db_session).send_due_digests(
+        email_sender, now=DIGEST_NOW, day=DIGEST_DAY
+    )
 
     assert result.cancelled == 1
     assert email_sender.messages == []
@@ -173,11 +183,13 @@ async def test_digest_is_cancelled_when_registration_is_cancelled(
     email_sender: FakeEmailSender,
 ) -> None:
     _, _, _, _, registration = await _prepare_day(db_session)
-    assert await schedule_day_digests(db_session, DIGEST_DAY) == 1
+    assert await DigestService(db_session).schedule_day_digests(DIGEST_DAY) == 1
     registration.status = RegistrationStatus.CANCELLED
     await db_session.flush()
 
-    result = await send_due_digests(db_session, email_sender, now=DIGEST_NOW, day=DIGEST_DAY)
+    result = await DigestService(db_session).send_due_digests(
+        email_sender, now=DIGEST_NOW, day=DIGEST_DAY
+    )
 
     assert result.cancelled == 1
     assert email_sender.messages == []
@@ -197,7 +209,9 @@ async def test_digest_does_not_send_when_no_slot_is_selected_that_day(
         start_at=datetime(2026, 5, 2, 9, 0, tzinfo=UTC),
     )
 
-    result = await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    result = await DigestService(db_session).run_digest_job(
+        email_sender, day=DIGEST_DAY, now=DIGEST_NOW
+    )
 
     assert result.scheduled == 0
     assert result.sent == 0
@@ -214,7 +228,9 @@ async def test_digest_uses_the_user_timezone(
     item = await create_agenda_item(db_session, event, title="Late session")
     await create_agenda_selection(db_session, user, item)
 
-    result = await run_digest_job(db_session, email_sender, day=DIGEST_DAY, now=DIGEST_NOW)
+    result = await DigestService(db_session).run_digest_job(
+        email_sender, day=DIGEST_DAY, now=DIGEST_NOW
+    )
 
     assert result.sent == 1
     assert "21:00–22:00" in email_sender.messages[0].text

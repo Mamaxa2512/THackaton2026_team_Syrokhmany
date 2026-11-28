@@ -23,6 +23,7 @@ async def test_catalog_shows_only_published_public_events(
     assert_response(response, 200)
     body = response.json()
     assert [item["slug"] for item in body["items"]] == [public.slug]
+    assert body["items"][0]["organizer"]["id"] == str(public.organizer_id)
     assert body["total"] == 1
     assert body["limit"] == 20
     assert body["offset"] == 0

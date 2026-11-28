@@ -21,6 +21,16 @@ class OrganizerRead(OrganizerCreate):
     created_at: datetime
 
 
+class OrganizerSummary(CamelModel):
+    """The part of an organizer that other resources embed."""
+
+    id: UUID
+    name: str
+    slug: str
+    description: str | None
+    logo_url: str | None
+
+
 class MemberRead(CamelModel):
     id: UUID
     organizer_id: UUID

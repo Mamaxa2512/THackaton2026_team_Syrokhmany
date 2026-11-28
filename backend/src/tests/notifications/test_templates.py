@@ -14,6 +14,7 @@ from app.notifications.templates import (
     render_day_digest,
     render_registration_confirmation,
 )
+from app.organizers.schemas import OrganizerSummary
 from app.participation.calendar import build_plan_calendar
 
 EVENT_START = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
@@ -33,6 +34,13 @@ def make_event(**overrides: object) -> EventSummary:
         "timezone": "Europe/Berlin",
         "default_language": Language.EN,
         "registration_required": True,
+        "organizer": OrganizerSummary(
+            id=uuid4(),
+            name="Telekom Events",
+            slug="telekom-events",
+            description=None,
+            logo_url=None,
+        ),
         "venue": VenueRead(id=uuid4(), name="Telekom Hall", address="Bonn"),
     }
     values.update(overrides)

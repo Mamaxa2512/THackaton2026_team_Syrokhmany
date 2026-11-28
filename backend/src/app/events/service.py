@@ -1,106 +1,350 @@
-"""Use cases for the public event catalog."""
+"""Use cases for the public catalog, venues and organizer-owned events."""
 
 from datetime import UTC, date, datetime, time, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+from slugify import slugify
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFound
-from app.events import repository
-from app.events.enums import EventStatus, EventType
-from app.events.models import Event
-from app.events.schemas import EventList, EventPerkRead, EventSummary, PublicEvent, VenueRead
+from app.core.errors import Conflict, NotFound, Validation
+from app.events.enums import EventStatus, EventType, EventVisibility
+from app.events.models import Event, Venue
+from app.events.repository import EventRepository, VenueRepository
+from app.events.schemas import (
+    EventCreate,
+    EventList,
+    EventPerkRead,
+    EventSummary,
+    EventUpdate,
+    PublicEvent,
+    VenueCreate,
+    VenueList,
+    VenueRead,
+)
+from app.organizers.enums import OrganizerRole
+from app.organizers.schemas import OrganizerSummary
+from app.organizers.service import OrganizerService
+from app.users.schemas import UserRead
+
+MANAGE_ROLES = frozenset({OrganizerRole.OWNER, OrganizerRole.ADMIN, OrganizerRole.MANAGER})
+ALL_ROLES = frozenset(OrganizerRole)
+NULLABLE_UPDATE_FIELDS = frozenset({"venue_id"})
 
 
-def _to_summary(event: Event) -> EventSummary:
-    return EventSummary(
-        id=event.id,
-        slug=event.slug,
-        title=event.title,
-        description=event.description,
-        type=event.type,
-        status=event.status,
-        visibility=event.visibility,
-        start_at=event.start_at,
-        end_at=event.end_at,
-        timezone=event.timezone,
-        default_language=event.default_language,
-        registration_required=event.registration_required,
-        venue=VenueRead.model_validate(event.venue) if event.venue is not None else None,
-    )
+class EventService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repository = EventRepository(session)
+        self._venues = VenueRepository(session)
+        self._organizers = OrganizerService(session)
+
+    @staticmethod
+    def _to_summary(event: Event) -> EventSummary:
+        return EventSummary(
+            id=event.id,
+            slug=event.slug,
+            title=event.title,
+            description=event.description,
+            type=event.type,
+            status=event.status,
+            visibility=event.visibility,
+            start_at=event.start_at,
+            end_at=event.end_at,
+            timezone=event.timezone,
+            default_language=event.default_language,
+            registration_required=event.registration_required,
+            organizer=OrganizerSummary.model_validate(event.organizer),
+            venue=(VenueRead.model_validate(event.venue) if event.venue is not None else None),
+        )
+
+    async def list_public_events(
+        self,
+        *,
+        event_type: EventType | None,
+        event_date: date | None,
+        limit: int,
+        offset: int,
+    ) -> EventList:
+        events, total = await self._repository.list_public_events(
+            event_type=event_type,
+            event_date=event_date,
+            limit=limit,
+            offset=offset,
+        )
+        return EventList(
+            items=[self._to_summary(event) for event in events],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_public_event(self, slug: str) -> PublicEvent:
+        event = await self._repository.get_public_event_by_slug(slug)
+        if event is None:
+            raise NotFound("Event not found")
+
+        perks = await self._repository.list_active_perks(event.id)
+        return PublicEvent(
+            **self._to_summary(event).model_dump(),
+            perks=[EventPerkRead.model_validate(perk) for perk in perks],
+        )
+
+    async def get_event_summary(self, event_id: UUID) -> EventSummary:
+        """Return the catalog view of one event by id."""
+        event = await self._repository.get_event_by_id(event_id)
+        if event is None:
+            raise NotFound("Event not found")
+        return self._to_summary(event)
+
+    async def get_published_event_summary(self, event_id: UUID) -> EventSummary:
+        """Return an event that can accept registrations and notifications."""
+        event = await self.get_event_summary(event_id)
+        if event.status != EventStatus.PUBLISHED:
+            raise NotFound("Event not found")
+        return event
+
+    async def list_events_for_day(self, day: date) -> list[EventSummary]:
+        """Return published events whose local date range covers `day`.
+
+        The broad UTC window covers every possible timezone offset; the exact
+        check is done in the event's own timezone.
+        """
+        broad_start = datetime.combine(day - timedelta(days=1), time.min, tzinfo=UTC)
+        broad_end = datetime.combine(day + timedelta(days=2), time.min, tzinfo=UTC)
+        events = await self._repository.list_events_overlapping(
+            start_at=broad_start,
+            end_at=broad_end,
+        )
+
+        result: list[EventSummary] = []
+        for event in events:
+            zone = ZoneInfo(event.timezone)
+            local_start = event.start_at.astimezone(zone)
+            local_end = (event.end_at - timedelta(microseconds=1)).astimezone(zone)
+            if local_start.date() <= day <= local_end.date():
+                result.append(self._to_summary(event))
+        return result
+
+    @staticmethod
+    def _base_slug(title: str) -> str:
+        return slugify(title, max_length=150) or "event"
+
+    async def _unique_slug(self, title: str) -> str:
+        base = self._base_slug(title)
+        if not await self._repository.slug_exists(base):
+            return base
+        for suffix in range(2, 52):
+            candidate = f"{base}-{suffix}"
+            if not await self._repository.slug_exists(candidate):
+                return candidate
+        return f"{base}-{uuid4().hex[:6]}"
+
+    async def _ensure_venue_exists(self, venue_id: UUID | None) -> None:
+        if venue_id is None:
+            return
+        if await self._venues.get_venue(venue_id) is None:
+            raise Validation("Venue not found", code="unknown_venue")
+
+    async def create_event(
+        self,
+        organizer_id: UUID,
+        payload: EventCreate,
+        user: UserRead,
+    ) -> EventSummary:
+        await self._organizers.require_role(organizer_id, user, MANAGE_ROLES)
+        await self._ensure_venue_exists(payload.venue_id)
+
+        data = payload.model_dump()
+        explicit_slug = data.pop("slug")
+        slug = explicit_slug or await self._unique_slug(payload.title)
+
+        for attempt in range(2):
+            event = Event(
+                organizer_id=organizer_id,
+                created_by_id=user.id,
+                slug=slug,
+                status=EventStatus.DRAFT,
+                **data,
+            )
+            try:
+                async with self._session.begin_nested():
+                    await self._repository.add_event(event)
+            except IntegrityError as exc:
+                if explicit_slug is not None or attempt == 1:
+                    raise Conflict(
+                        "Event slug is already in use",
+                        code="event_slug_conflict",
+                    ) from exc
+                slug = f"{self._base_slug(payload.title)[:150]}-{uuid4().hex[:6]}"
+                continue
+            break
+        else:  # pragma: no cover - the retry above always breaks or raises
+            raise Conflict("Event slug is already in use", code="event_slug_conflict")
+
+        created = await self._repository.get_team_event(organizer_id, event.id)
+        if created is None:  # pragma: no cover - the row was just flushed
+            raise NotFound("Event not found", code="event_not_found")
+        return self._to_summary(created)
+
+    async def get_team_event(
+        self,
+        organizer_id: UUID,
+        event_id: UUID,
+        user: UserRead,
+    ) -> EventSummary:
+        await self._organizers.require_role(organizer_id, user, ALL_ROLES)
+        event = await self._repository.get_team_event(organizer_id, event_id)
+        if event is None:
+            raise NotFound("Event not found", code="event_not_found")
+        return self._to_summary(event)
+
+    @staticmethod
+    def _check_transition(current: EventStatus, target: EventStatus) -> None:
+        if current == target:
+            return
+        allowed = {
+            (EventStatus.DRAFT, EventStatus.PUBLISHED),
+            (EventStatus.PUBLISHED, EventStatus.CANCELLED),
+        }
+        if (current, target) not in allowed:
+            raise Conflict(
+                f"Cannot change status from {current.value} to {target.value}",
+                code="event_status_transition",
+            )
+
+    @staticmethod
+    def _reject_explicit_null(data: dict[str, object]) -> None:
+        for field, value in data.items():
+            if value is None and field not in NULLABLE_UPDATE_FIELDS:
+                raise Validation(f"{field} cannot be null")
+
+    async def update_event(
+        self,
+        event_id: UUID,
+        payload: EventUpdate,
+        user: UserRead,
+        now: datetime,
+    ) -> EventSummary:
+        event = await self._repository.get_event(event_id, lock=True)
+        if event is None:
+            raise NotFound("Event not found", code="event_not_found")
+        await self._organizers.require_role(event.organizer_id, user, MANAGE_ROLES)
+        if event.status == EventStatus.CANCELLED:
+            raise Conflict("Cancelled events cannot be edited", code="event_cancelled")
+
+        data = payload.model_dump(exclude_unset=True)
+        self._reject_explicit_null(data)
+
+        status = data.pop("status", None)
+        target_status = status if isinstance(status, EventStatus) else event.status
+        new_start = data.get("start_at", event.start_at)
+        new_end = data.get("end_at", event.end_at)
+        new_visibility = data.get("visibility", event.visibility)
+
+        if new_end <= new_start:
+            raise Validation("endAt must be after startAt")
+        if "slug" in data and data["slug"] != event.slug and event.status != EventStatus.DRAFT:
+            raise Conflict("Event slug can only change in DRAFT", code="event_slug_locked")
+
+        self._check_transition(event.status, target_status)
+        if target_status == EventStatus.PUBLISHED:
+            if event.status == EventStatus.DRAFT and new_end <= now:
+                raise Conflict(
+                    "An ended event cannot be published",
+                    code="event_already_ended",
+                )
+            if new_visibility == EventVisibility.PRIVATE:
+                raise Conflict(
+                    "A published event cannot be private",
+                    code="event_private_visibility",
+                )
+
+        if "venue_id" in data:
+            await self._ensure_venue_exists(data["venue_id"])
+
+        for field, value in data.items():
+            setattr(event, field, value)
+        if status is not None:
+            event.status = status
+
+        try:
+            async with self._session.begin_nested():
+                await self._session.flush()
+        except IntegrityError as exc:
+            raise Conflict("Event slug is already in use", code="event_slug_conflict") from exc
+
+        refreshed = await self._repository.get_event(event_id)
+        if refreshed is None:  # pragma: no cover - the row was just flushed
+            raise NotFound("Event not found", code="event_not_found")
+        return self._to_summary(refreshed)
+
+    async def delete_event(
+        self,
+        event_id: UUID,
+        user: UserRead,
+    ) -> None:
+        event = await self._repository.get_event(event_id, lock=True)
+        if event is None:
+            raise NotFound("Event not found", code="event_not_found")
+        await self._organizers.require_role(event.organizer_id, user, MANAGE_ROLES)
+        if event.status != EventStatus.DRAFT:
+            raise Conflict("Only drafts can be deleted", code="event_not_deletable")
+        await self._repository.delete_event(event)
+        await self._session.flush()
+
+    async def list_my_events(
+        self,
+        user: UserRead,
+        *,
+        organizer_id: UUID | None,
+        limit: int,
+        offset: int,
+    ) -> EventList:
+        self._organizers.require_active(user)
+        organizer_ids = await self._organizers.list_member_organizer_ids(user.id)
+        if organizer_id is not None:
+            organizer_ids = [item for item in organizer_ids if item == organizer_id]
+        if not organizer_ids:
+            return EventList(items=[], total=0, limit=limit, offset=offset)
+
+        events, total = await self._repository.list_events_for_organizers(
+            organizer_ids, limit=limit, offset=offset
+        )
+        return EventList(
+            items=[self._to_summary(event) for event in events],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
 
 
-async def list_public_events(
-    session: AsyncSession,
-    *,
-    event_type: EventType | None,
-    event_date: date | None,
-    limit: int,
-    offset: int,
-) -> EventList:
-    events, total = await repository.list_public_events(
-        session,
-        event_type=event_type,
-        event_date=event_date,
-        limit=limit,
-        offset=offset,
-    )
-    return EventList(
-        items=[_to_summary(event) for event in events],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
+class VenueService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repository = VenueRepository(session)
+        self._organizers = OrganizerService(session)
 
+    async def list_venues(self, *, limit: int, offset: int) -> VenueList:
+        venues, total = await self._repository.list_venues(limit=limit, offset=offset)
+        return VenueList(
+            items=[VenueRead.model_validate(venue) for venue in venues],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
 
-async def get_public_event(session: AsyncSession, slug: str) -> PublicEvent:
-    event = await repository.get_public_event_by_slug(session, slug)
-    if event is None:
-        raise NotFound("Event not found")
-
-    perks = await repository.list_active_perks(session, event.id)
-    return PublicEvent(
-        **_to_summary(event).model_dump(),
-        perks=[EventPerkRead.model_validate(perk) for perk in perks],
-    )
-
-
-async def get_event_summary(session: AsyncSession, event_id: UUID) -> EventSummary:
-    """Return the catalog view of one event by id."""
-    event = await repository.get_event_by_id(session, event_id)
-    if event is None:
-        raise NotFound("Event not found")
-    return _to_summary(event)
-
-
-async def get_published_event_summary(session: AsyncSession, event_id: UUID) -> EventSummary:
-    """Return an event that can accept registrations and notifications."""
-    event = await get_event_summary(session, event_id)
-    if event.status != EventStatus.PUBLISHED:
-        raise NotFound("Event not found")
-    return event
-
-
-async def list_events_for_day(session: AsyncSession, day: date) -> list[EventSummary]:
-    """Return published events whose local date range covers `day`.
-
-    The broad UTC window covers every possible timezone offset; the exact
-    check is done in the event's own timezone.
-    """
-    broad_start = datetime.combine(day - timedelta(days=1), time.min, tzinfo=UTC)
-    broad_end = datetime.combine(day + timedelta(days=2), time.min, tzinfo=UTC)
-    events = await repository.list_events_overlapping(
-        session,
-        start_at=broad_start,
-        end_at=broad_end,
-    )
-
-    result: list[EventSummary] = []
-    for event in events:
-        zone = ZoneInfo(event.timezone)
-        local_start = event.start_at.astimezone(zone)
-        local_end = (event.end_at - timedelta(microseconds=1)).astimezone(zone)
-        if local_start.date() <= day <= local_end.date():
-            result.append(_to_summary(event))
-    return result
+    async def create_venue(
+        self,
+        payload: VenueCreate,
+        user: UserRead,
+    ) -> VenueRead:
+        self._organizers.require_active(user)
+        venue = Venue(**payload.model_dump())
+        try:
+            async with self._session.begin_nested():
+                await self._repository.add_venue(venue)
+        except IntegrityError as exc:
+            raise Conflict("Venue already exists", code="venue_conflict") from exc
+        return VenueRead.model_validate(venue)

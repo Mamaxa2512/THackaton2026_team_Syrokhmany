@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from app.core.config import get_settings
 from app.core.email import SmtpEmailSender
 from app.db.session import get_sessionmaker
-from app.notifications.digest import run_digest_job
+from app.notifications.digest import DigestService
 
 
 async def _run(day: date, now: datetime | None) -> None:
@@ -19,7 +19,7 @@ async def _run(day: date, now: datetime | None) -> None:
     )
     async with get_sessionmaker()() as session:
         async with session.begin():
-            result = await run_digest_job(session, sender, day=day, now=now)
+            result = await DigestService(session).run_digest_job(sender, day=day, now=now)
     print(
         f"digest {day.isoformat()}: scheduled={result.scheduled} "
         f"sent={result.sent} failed={result.failed} cancelled={result.cancelled}"

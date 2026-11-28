@@ -118,10 +118,10 @@ internal shape, and files appear as the domain grows:
 app/<domain>/
 ├── models.py        # SQLAlchemy models of the aggregate
 ├── schemas.py       # Pydantic request / response
-├── repository.py    # queries for this aggregate only
-├── service.py       # use cases and transaction boundary
+├── repository.py    # `<Domain>Repository` class: queries for this aggregate only
+├── service.py       # `<Domain>Service` class: use cases and transaction boundary
 ├── router.py        # HTTP, no business logic
-├── dependencies.py  # access checks (when needed)
+├── dependencies.py  # service providers (`get_x_service`, `XServiceDep`) and access checks
 └── exceptions.py    # domain errors (when needed)
 ```
 
@@ -183,12 +183,46 @@ Rules:
 - `db/base.py` defines `Base`; every domain model is imported before Alembic autogenerate.
 - If two domains need a shared type, it goes to `core/`, not into one of the domains.
 
+### Service and repository classes
+
+Every service and repository is a class. Module-level business functions are
+not allowed.
+
+```python
+class EventRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_event(self, event_id: UUID) -> Event | None: ...
+
+
+class EventService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._repository = EventRepository(session)
+        self._organizers = OrganizerService(session)
+
+    async def get_event(self, event_id: UUID, user: UserRead) -> EventSummary: ...
+```
+
+- The constructor takes the request `AsyncSession`; every use case is an
+  `async` method.
+- A service creates and owns its repository. Only the service uses it.
+- Routers receive services through `Depends`: `get_event_service(session)` →
+  `EventServiceDep`. They never import repositories.
+- A cross-domain call instantiates the lower domain's service with the same
+  session (`OrganizerService(session)`), never its repository or models.
+- Request-scoped infrastructure (`Clock`, `Settings`, `EmailSender`,
+  `RateLimiter`) is passed to the method that needs it.
+- Pure helpers are `@staticmethod` or private methods. Module-level constants
+  are allowed.
+
 ### SQLAlchemy 2.0
 
 - Async only: `AsyncSession`, `asyncpg`. No sync sessions.
 - Typed models: `Mapped[T]` + `mapped_column(...)`.
 - One session per request, one transaction per use case.
   Commit in the FastAPI dependency (`async with session.begin()`), not in every repository.
+  The session dependency uses `scope="function"` so the commit happens before the response is sent.
 - Lazy loading is forbidden: use explicit `selectinload` / `joinedload`.
 - Uniqueness constraints live in the database, not only in code.
   Catch `IntegrityError` and turn it into a domain error (`409 Conflict`).
@@ -356,12 +390,12 @@ with a 30-day TTL.
 
 ### Patterns — where they fit
 
-- **Repository** — data access.
-- **Service layer** — business operations and transaction boundaries.
+- **Repository** — `class XRepository(session)`; the only place with SQLAlchemy queries.
+- **Service layer** — `class XService(session)`, owns its repository; business operations and transaction boundaries.
 - **Unit of Work** — session/transaction per request.
 - **Strategy** — notification channels (push / email).
 - **Factory** — test data.
-- **DI** — via `Depends`, no hand-rolled containers.
+- **DI** — via `Depends`: `get_x_service(session) -> XService`, exposed as `XServiceDep`. No hand-rolled containers.
 - **Domain events** — only when real subscribers appear.
 
 Avoid: a god `BaseRepository`, abstraction for its own sake,
@@ -434,8 +468,9 @@ A task is done when:
 2. Check that the task is in scope for the MVP. If not, say so; do not implement it silently.
 3. Do not change the domain model without explicit agreement.
 4. Follow the existing domain boundaries and patterns; do not introduce a new style in a single file.
-5. Import another domain through its service, never through its repository or models.
-6. Write the test together with the code, not "later".
-7. Run the quality gates before finishing.
-8. Do not rebuild the diagram PNG.
-9. When something is ambiguous, ask instead of guessing.
+5. Import another domain through its service class, never through its repository or models.
+6. Add use cases as `<Domain>Service` methods and queries as `<Domain>Repository` methods; never as module-level functions.
+7. Write the test together with the code, not "later".
+8. Run the quality gates before finishing.
+9. Do not rebuild the diagram PNG.
+10. When something is ambiguous, ask instead of guessing.

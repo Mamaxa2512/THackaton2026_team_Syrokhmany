@@ -3,7 +3,9 @@ from fastapi import APIRouter
 from app.agenda.public_router import router as public_event_router
 from app.auth.router import me_router
 from app.auth.router import router as auth_router
+from app.events.manage_router import router as events_manage_router
 from app.events.router import router as events_router
+from app.events.venues_router import router as venues_router
 from app.notifications.registration_router import router as registration_router
 from app.organizers.router import router as organizers_router
 from app.participation.router import plan_router
@@ -18,5 +20,7 @@ api_router.include_router(registration_router, prefix="/events", tags=["registra
 api_router.include_router(participation_router, prefix="/events", tags=["registrations"])
 api_router.include_router(events_router, prefix="/events", tags=["events"])
 api_router.include_router(public_event_router, prefix="/events", tags=["events"])
+api_router.include_router(events_manage_router)
+api_router.include_router(venues_router)
 
 api_router.include_router(organizers_router)

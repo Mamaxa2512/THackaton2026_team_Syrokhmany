@@ -9,24 +9,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.users.models import User
 
 
-async def find_by_email(session: AsyncSession, email: str) -> User | None:
-    return await session.scalar(select(User).where(User.email == email))
+class UserRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
 
+    async def find_by_email(self, email: str) -> User | None:
+        return await self._session.scalar(select(User).where(User.email == email))
 
-async def find_by_id(session: AsyncSession, user_id: UUID) -> User | None:
-    return await session.get(User, user_id)
+    async def find_by_id(self, user_id: UUID) -> User | None:
+        return await self._session.get(User, user_id)
 
+    async def find_many_by_ids(self, user_ids: Sequence[UUID]) -> Sequence[User]:
+        if not user_ids:
+            return []
+        return (
+            await self._session.scalars(
+                select(User).where(User.id.in_(user_ids)).order_by(User.id.asc())
+            )
+        ).all()
 
-async def find_many_by_ids(session: AsyncSession, user_ids: Sequence[UUID]) -> Sequence[User]:
-    if not user_ids:
-        return []
-    return (
-        await session.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.id.asc()))
-    ).all()
-
-
-async def create(session: AsyncSession, email: str) -> User:
-    user = User(email=email)
-    session.add(user)
-    await session.flush()
-    return user
+    async def create(self, email: str) -> User:
+        user = User(email=email)
+        self._session.add(user)
+        await self._session.flush()
+        return user

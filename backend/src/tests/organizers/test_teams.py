@@ -65,11 +65,12 @@ async def recipient_login(
     clock: FrozenClock,
     email: str = "guest@example.com",
 ) -> UUID:
-    from app.users import service as users
+    from app.users.service import UserService
 
-    user = await users.get_by_email(session, email)
+    users = UserService(session)
+    user = await users.get_by_email(email)
     assert user is not None
-    await users.mark_signed_in(session, user, clock.now())
+    await users.mark_signed_in(user, clock.now())
     token = uuid4().hex
     await factories.create_auth_session(session, user, token=token, now=clock.now())
     client.cookies.set(SESSION_COOKIE_NAME, token)
@@ -362,18 +363,17 @@ async def test_email_failure_rolls_back_invitation(
     clock: FrozenClock,
 ) -> None:
     from app.core.config import get_settings
-    from app.organizers import service
     from app.organizers.schemas import InvitationCreate
-    from app.users import service as users
+    from app.organizers.service import OrganizerService
+    from app.users.service import UserService
 
     owner_id = await login(client, db_session, clock, "owner@example.com")
     organizer_id = await team(client)
-    owner = await users.get_for_session(db_session, owner_id)
+    owner = await UserService(db_session).get_for_session(owner_id)
     assert owner is not None
     with pytest.raises(RuntimeError, match="SMTP is down"):
         async with db_session.begin_nested():
-            await service.create_invitation(
-                db_session,
+            await OrganizerService(db_session).create_invitation(
                 UUID(organizer_id),
                 InvitationCreate(email="guest@example.com", role=OrganizerRole.MEMBER),
                 owner,
@@ -392,17 +392,19 @@ async def test_role_dependency_and_suspended_team(
 ) -> None:
     from app.core.errors import Forbidden
     from app.organizers.dependencies import require_org_role
-    from app.users import service as users
+    from app.organizers.service import OrganizerService
+    from app.users.service import UserService
 
     owner_id = await login(client, db_session, clock, "owner@example.com")
     organizer_id = UUID(await team(client))
-    owner = await users.get_for_session(db_session, owner_id)
+    owner = await UserService(db_session).get_for_session(owner_id)
     assert owner is not None
     dependency = require_org_role(OrganizerRole.OWNER)
-    assert (await dependency(organizer_id, db_session, owner)).role == OrganizerRole.OWNER
+    organizer_service = OrganizerService(db_session)
+    assert (await dependency(organizer_id, organizer_service, owner)).role == OrganizerRole.OWNER
     organizer = await db_session.get(Organizer, organizer_id)
     assert organizer is not None
     organizer.status = OrgStatus.SUSPENDED
     await db_session.flush()
     with pytest.raises(Forbidden):
-        await dependency(organizer_id, db_session, owner)
+        await dependency(organizer_id, organizer_service, owner)
