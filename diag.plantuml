@@ -1,0 +1,25 @@
+@startuml
+class Event {
+  - location: Location
+  - time: Time
+  - agenda: Agenda
+  - events: List<SubEvent>
+  - merch: List<MerchItem>
+  - eventMap: EventMap
+  - staffList: List<Staff>
+  - eventMaterials: EventMaterials
+  - eventPhotos: List<Photos>
+  - personalAgenda: Agenda
+  --
+  + method(type): type
+}
+
+class AbstractUser {
+}
+
+enum UserRole {
+  Staff
+  User
+  Admin(Admin)
+}
+@enduml
