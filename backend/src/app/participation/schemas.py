@@ -1,8 +1,11 @@
 """Pydantic schemas for participation."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
+from pydantic import Field
+
+from app.agenda.schemas import AgendaItemRead
 from app.core.schemas import CamelModel
 from app.events.schemas import EventSummary
 from app.participation.enums import RegistrationStatus
@@ -46,3 +49,30 @@ class RegistrationAttendeeList(CamelModel):
     total: int
     limit: int
     offset: int
+
+
+class PlanConflictRead(CamelModel):
+    agenda_item_id: UUID
+    title: str
+    start_at: datetime
+    end_at: datetime
+
+
+class AgendaSelectionRead(CamelModel):
+    id: UUID
+    event_id: UUID
+    agenda_item_id: UUID
+    created_at: datetime
+    item: AgendaItemRead
+    conflicts: list[PlanConflictRead] = Field(default_factory=list)
+
+
+class AgendaPlanDayRead(CamelModel):
+    date: date
+    items: list[AgendaSelectionRead]
+
+
+class AgendaPlanRead(CamelModel):
+    event_id: UUID
+    timezone: str
+    days: list[AgendaPlanDayRead]

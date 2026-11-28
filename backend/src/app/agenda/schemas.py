@@ -80,6 +80,7 @@ class SpeakerAssignmentWrite(CamelModel):
 
 class AgendaItemRead(CamelModel):
     id: UUID
+    event_id: UUID
     title: str
     type: AgendaItemType
     order: int

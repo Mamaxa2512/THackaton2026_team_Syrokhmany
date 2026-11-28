@@ -7,7 +7,7 @@ through the agenda service so the dependency direction stays one-way.
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.participation.enums import RegistrationStatus
@@ -135,6 +135,58 @@ class ParticipationRepository:
     ) -> Sequence[UUID]:
         statement = (
             select(AgendaSelection.agenda_item_id)
+            .where(AgendaSelection.user_id == user_id)
+            .order_by(AgendaSelection.created_at.asc(), AgendaSelection.id.asc())
+        )
+        return (await self._session.scalars(statement)).all()
+
+    async def get_selection(
+        self,
+        *,
+        user_id: UUID,
+        agenda_item_id: UUID,
+    ) -> AgendaSelection | None:
+        return await self._session.scalar(
+            select(AgendaSelection).where(
+                AgendaSelection.user_id == user_id,
+                AgendaSelection.agenda_item_id == agenda_item_id,
+            )
+        )
+
+    async def create_selection(
+        self,
+        *,
+        user_id: UUID,
+        agenda_item_id: UUID,
+    ) -> AgendaSelection:
+        selection = AgendaSelection(
+            user_id=user_id,
+            agenda_item_id=agenda_item_id,
+        )
+        self._session.add(selection)
+        await self._session.flush()
+        return selection
+
+    async def delete_selection(
+        self,
+        *,
+        user_id: UUID,
+        agenda_item_id: UUID,
+    ) -> None:
+        await self._session.execute(
+            delete(AgendaSelection).where(
+                AgendaSelection.user_id == user_id,
+                AgendaSelection.agenda_item_id == agenda_item_id,
+            )
+        )
+        await self._session.flush()
+
+    async def list_user_selections(
+        self,
+        user_id: UUID,
+    ) -> Sequence[AgendaSelection]:
+        statement = (
+            select(AgendaSelection)
             .where(AgendaSelection.user_id == user_id)
             .order_by(AgendaSelection.created_at.asc(), AgendaSelection.id.asc())
         )

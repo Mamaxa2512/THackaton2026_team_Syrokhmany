@@ -1,4 +1,4 @@
-"""HTTP endpoints for registration cancellation and the personal plan calendar."""
+"""HTTP endpoints for registration cancellation and the personal plan."""
 
 from typing import Annotated
 from uuid import UUID
@@ -10,6 +10,8 @@ from app.core.dependencies import SettingsDep
 from app.organizers.dependencies import EventStaffDep
 from app.participation.dependencies import ParticipationServiceDep
 from app.participation.schemas import (
+    AgendaPlanRead,
+    AgendaSelectionRead,
     MyRegistrationList,
     RegistrationAttendeeList,
 )
@@ -97,3 +99,64 @@ async def download_plan_calendar(
             "Content-Disposition": f'attachment; filename="plan-{event.slug}.ics"',
         },
     )
+
+
+@plan_router.put(
+    "/agenda-selections/{agenda_item_id}",
+    response_model=AgendaSelectionRead,
+    status_code=201,
+    responses={
+        200: {
+            "model": AgendaSelectionRead,
+            "description": "Selection already existed",
+        }
+    },
+    summary="Add an agenda item to the personal plan",
+)
+async def add_agenda_selection(
+    agenda_item_id: UUID,
+    response: Response,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+) -> AgendaSelectionRead:
+    """Create the selection, or return the existing one, with any clashes."""
+    result = await participation_service.add_plan_item(
+        user=user,
+        agenda_item_id=agenda_item_id,
+    )
+    response.status_code = 201 if result.created else 200
+    if result.created:
+        response.headers["Location"] = f"/api/v1/users/me/agenda-selections/{agenda_item_id}"
+    return result.selection
+
+
+@plan_router.delete(
+    "/agenda-selections/{agenda_item_id}",
+    status_code=204,
+    summary="Remove an agenda item from the personal plan",
+)
+async def remove_agenda_selection(
+    agenda_item_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+) -> Response:
+    """Remove the current user's selection; repeated calls are harmless."""
+    await participation_service.remove_plan_item(
+        user_id=user.id,
+        agenda_item_id=agenda_item_id,
+    )
+    return Response(status_code=204)
+
+
+@plan_router.get(
+    "/agenda-selections",
+    response_model=AgendaPlanRead,
+    summary="Get the personal plan for an event",
+)
+async def get_agenda_plan(
+    event_id: Annotated[UUID, Query(alias="eventId")],
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+) -> AgendaPlanRead:
+    """Return the current user's selections for one event, grouped by day."""
+    return await participation_service.get_plan(user=user, event_id=event_id)
