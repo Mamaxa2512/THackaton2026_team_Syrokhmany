@@ -1,0 +1,18 @@
+# Migrations
+
+Schema changes are applied through Alembic only, never by hand.
+
+The database URL is read from `DATABASE_URL` through `app.core.config.Settings`;
+`alembic.ini` deliberately contains no credentials. Run every command from
+`backend/src`:
+
+```bash
+uv run alembic upgrade head
+uv run alembic downgrade -1
+uv run alembic current
+uv run alembic revision --autogenerate -m "add event tables"
+```
+
+New domain models must be imported in `app/db/models.py`, otherwise
+autogenerate does not see their tables. Generated revisions are linted and
+formatted by the `post_write_hooks` in `alembic.ini`.

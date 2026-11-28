@@ -91,3 +91,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Domain Model 
+diag.improved.png
