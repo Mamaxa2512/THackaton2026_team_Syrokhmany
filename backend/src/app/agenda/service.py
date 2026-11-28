@@ -351,3 +351,11 @@ class AgendaService:
             return
         await self._repository.delete_session_speaker(link)
         await self._session.flush()
+
+    async def list_items_by_ids(
+        self,
+        item_ids: Sequence[UUID],
+    ) -> list[AgendaItemRead]:
+        """Load agenda items across events for the personal calendar sync."""
+        items = await self._repository.list_agenda_items_by_ids(item_ids)
+        return [self._to_agenda_item(item) for item in items]
