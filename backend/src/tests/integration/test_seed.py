@@ -1,0 +1,235 @@
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agenda.enums import AgendaItemType
+from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
+from app.core.security import password_matches
+from app.db.base import Base
+from app.events.enums import EventStatus, EventVisibility, PerkCategory
+from app.events.models import Event, EventPerk, Room, Venue
+from app.organizers.models import Organizer, OrganizerMembership
+from app.seed import DEMO_PASSWORD, DRAFT_EVENT_SLUG, PUBLISHED_EVENT_SLUG, seed
+from app.tasks.enums import TaskStatus
+from app.tasks.models import Task
+from app.users.models import GlobalRole, User, UserStatus
+from tests.utils import assert_response
+
+_TABLES: tuple[type[Base], ...] = (
+    User,
+    Organizer,
+    OrganizerMembership,
+    Venue,
+    Room,
+    Event,
+    Track,
+    Speaker,
+    AgendaItem,
+    TimeSlot,
+    Session,
+    SessionSpeaker,
+    EventPerk,
+    Task,
+)
+
+
+async def _count(session: AsyncSession, model: type[Base]) -> int:
+    return await session.scalar(select(func.count()).select_from(model)) or 0
+
+
+async def _counts(session: AsyncSession) -> dict[str, int]:
+    return {model.__tablename__: await _count(session, model) for model in _TABLES}
+
+
+async def test_seed_is_idempotent(db_session: AsyncSession) -> None:
+    await seed(db_session)
+    first = await _counts(db_session)
+
+    await seed(db_session)
+    second = await _counts(db_session)
+
+    assert first == second
+    assert all(count > 0 for count in first.values()), first
+
+
+async def test_seed_publishes_a_complete_conference(db_session: AsyncSession) -> None:
+    await seed(db_session)
+
+    event = await db_session.scalar(select(Event).where(Event.slug == PUBLISHED_EVENT_SLUG))
+    assert event is not None
+    assert event.status == EventStatus.PUBLISHED
+    assert event.visibility == EventVisibility.PUBLIC
+
+    agenda_count = await db_session.scalar(
+        select(func.count()).select_from(AgendaItem).where(AgendaItem.event_id == event.id)
+    )
+    assert agenda_count == 9
+
+    items_without_slot = await db_session.scalar(
+        select(func.count())
+        .select_from(AgendaItem)
+        .outerjoin(TimeSlot, TimeSlot.agenda_item_id == AgendaItem.id)
+        .where(AgendaItem.event_id == event.id, TimeSlot.id.is_(None))
+    )
+    assert items_without_slot == 0
+
+    session_count = await db_session.scalar(
+        select(func.count())
+        .select_from(Session)
+        .join(AgendaItem, AgendaItem.id == Session.agenda_item_id)
+        .where(AgendaItem.event_id == event.id)
+    )
+    assert session_count == 5
+
+    session_speaker_count = await db_session.scalar(
+        select(func.count())
+        .select_from(SessionSpeaker)
+        .join(Session, Session.agenda_item_id == SessionSpeaker.session_id)
+        .join(AgendaItem, AgendaItem.id == Session.agenda_item_id)
+        .where(AgendaItem.event_id == event.id)
+    )
+    assert session_speaker_count == 6
+
+    perk_count = await db_session.scalar(
+        select(func.count()).select_from(EventPerk).where(EventPerk.event_id == event.id)
+    )
+    assert perk_count == 8
+
+    perks = (
+        await db_session.scalars(select(EventPerk).where(EventPerk.event_id == event.id))
+    ).all()
+    assert {perk.category for perk in perks} >= {
+        PerkCategory.MERCH,
+        PerkCategory.DRINK,
+        PerkCategory.FOOD,
+        PerkCategory.SERVICE,
+    }
+
+    tasks = (await db_session.scalars(select(Task).where(Task.event_id == event.id))).all()
+    assert {task.status for task in tasks} >= {
+        TaskStatus.TODO,
+        TaskStatus.IN_PROGRESS,
+        TaskStatus.BLOCKED,
+        TaskStatus.DONE,
+    }
+
+
+async def test_seed_keeps_the_workshop_as_a_private_draft(db_session: AsyncSession) -> None:
+    await seed(db_session)
+
+    event = await db_session.scalar(select(Event).where(Event.slug == DRAFT_EVENT_SLUG))
+
+    assert event is not None
+    assert event.status == EventStatus.DRAFT
+    assert event.visibility == EventVisibility.PRIVATE
+
+    agenda_count = await db_session.scalar(
+        select(func.count()).select_from(AgendaItem).where(AgendaItem.event_id == event.id)
+    )
+    assert agenda_count == 0
+
+    perk_count = await db_session.scalar(
+        select(func.count()).select_from(EventPerk).where(EventPerk.event_id == event.id)
+    )
+    assert perk_count == 0
+
+    session_count = await db_session.scalar(
+        select(func.count())
+        .select_from(Session)
+        .join(AgendaItem, AgendaItem.id == Session.agenda_item_id)
+        .where(AgendaItem.event_id == event.id)
+    )
+    assert session_count == 0
+
+
+async def test_seeded_admin_has_an_active_password_account(db_session: AsyncSession) -> None:
+    await seed(db_session)
+
+    admin = await db_session.scalar(select(User).where(User.email == "admin@demo.telekom.test"))
+
+    assert admin is not None
+    assert admin.global_role == GlobalRole.ADMIN
+    assert admin.status == UserStatus.ACTIVE
+    assert admin.password_hash is not None
+    assert password_matches(DEMO_PASSWORD, admin.password_hash)
+
+
+async def test_seed_restores_missing_child_rows_without_duplicating(
+    db_session: AsyncSession,
+) -> None:
+    await seed(db_session)
+    first = await _counts(db_session)
+
+    link = await db_session.scalar(
+        select(SessionSpeaker).order_by(SessionSpeaker.session_id, SessionSpeaker.speaker_id)
+    )
+    perk = await db_session.scalar(select(EventPerk).order_by(EventPerk.position))
+    assert link is not None
+    assert perk is not None
+    link_key = (link.session_id, link.speaker_id)
+    perk_id = perk.id
+
+    await db_session.delete(link)
+    await db_session.delete(perk)
+    await db_session.flush()
+
+    assert await db_session.get(SessionSpeaker, link_key) is None
+    assert await db_session.get(EventPerk, perk_id) is None
+
+    await seed(db_session)
+
+    assert await _counts(db_session) == first
+    assert await db_session.get(SessionSpeaker, link_key) is not None
+    assert await db_session.get(EventPerk, perk_id) is not None
+
+
+async def test_only_session_items_own_a_session_row(db_session: AsyncSession) -> None:
+    await seed(db_session)
+
+    event_id = await db_session.scalar(select(Event.id).where(Event.slug == PUBLISHED_EVENT_SLUG))
+    assert event_id is not None
+
+    rows = (
+        await db_session.execute(
+            select(AgendaItem.type, func.count(Session.agenda_item_id))
+            .outerjoin(Session, Session.agenda_item_id == AgendaItem.id)
+            .where(AgendaItem.event_id == event_id)
+            .group_by(AgendaItem.id, AgendaItem.type)
+        )
+    ).all()
+
+    assert len(rows) == 9
+    for item_type, session_count in rows:
+        expected = 1 if item_type == AgendaItemType.SESSION else 0
+        assert session_count == expected, (item_type, session_count)
+    assert sum(1 for item_type, _ in rows if item_type == AgendaItemType.SESSION) == 5
+
+
+async def test_seeded_published_event_is_served_by_the_public_api(
+    db_session: AsyncSession,
+    client: AsyncClient,
+) -> None:
+    await seed(db_session)
+
+    response = await client.get(f"/api/v1/events/{PUBLISHED_EVENT_SLUG}")
+
+    assert_response(response, 200)
+    body = response.json()
+    assert body["slug"] == PUBLISHED_EVENT_SLUG
+    assert body["status"] == "PUBLISHED"
+    assert body["visibility"] == "PUBLIC"
+
+    agenda = body["agenda"]
+    assert len(agenda) == 9
+    assert all(item["timeSlot"]["startAt"] and item["timeSlot"]["endAt"] for item in agenda)
+
+    session_entries = [item for item in agenda if item["format"] is not None]
+    assert len(session_entries) == 5
+    assert all(item["room"] is not None and item["track"] is not None for item in session_entries)
+    assert sum(len(item["speakers"]) for item in session_entries) == 6
+
+    assert len(body["perks"]) == 8
+
+    draft_response = await client.get(f"/api/v1/events/{DRAFT_EVENT_SLUG}")
+    assert_response(draft_response, 404)
+    assert draft_response.json()["error"]["code"] == "not_found"
