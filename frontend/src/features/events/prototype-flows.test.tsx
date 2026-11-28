@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthPage } from '@/pages/auth-page'
 import { EventSchedulePage } from '@/pages/event-schedule-page'
 import { HomePage } from '@/pages/home-page'
@@ -10,6 +10,11 @@ import { getCurrentUser, signOut } from '@/shared/api/auth'
 import { createEventTask, listEventTasks } from '@/shared/api/events'
 import { resetMockDb } from '@/shared/api/mock-db'
 import { ToastProvider } from '@/shared/ui/toast'
+
+vi.mock('@/shared/api/config', () => ({
+  USE_MOCK_API: true,
+  mockDelay: async () => {},
+}))
 
 function renderWithProviders(
   ui: React.ReactNode,

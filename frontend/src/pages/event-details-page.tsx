@@ -7,8 +7,10 @@ import type { EventStatus, EventType } from '@/entities/domain'
 import {
   useCreateEvent,
   useEventDetail,
+  useMyOrganizers,
   useUpdateEvent,
 } from '@/features/events/use-events'
+import { USE_MOCK_API } from '@/shared/api/config'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
 import { Chip } from '@/shared/ui/chip'
@@ -27,6 +29,7 @@ const eventFormSchema = z
     endAt: z.string().min(1, 'Pick an end date and time'),
     venueName: z.string().trim(),
     venueAddress: z.string().trim(),
+    organizerId: z.string(),
     status: z.enum(['DRAFT', 'PUBLISHED', 'CANCELLED']),
   })
   .refine((data) => new Date(data.endAt) > new Date(data.startAt), {
@@ -65,6 +68,11 @@ export function EventDetailsPage() {
   const { data: existingEvent } = useEventDetail(slug)
   const createEventMutation = useCreateEvent()
   const updateEventMutation = useUpdateEvent(slug ?? '')
+  const showOrganizerSelector = isCreateMode && !USE_MOCK_API
+  const organizersQuery = useMyOrganizers(showOrganizerSelector)
+  const organizers = organizersQuery.data ?? []
+  const soleOrganizer =
+    organizersQuery.data?.length === 1 ? organizersQuery.data[0] : undefined
 
   const [locationSheetOpen, setLocationSheetOpen] = useState(false)
   const [defaultDates] = useState(getDefaultDates)
@@ -79,6 +87,7 @@ export function EventDetailsPage() {
       endAt: defaultDates.endAt,
       venueName: 'Telekom Campus, Bonn',
       venueAddress: 'Hall A · Friedrich-Ebert-Allee 140',
+      organizerId: '',
       status: 'DRAFT',
     },
   })
@@ -98,17 +107,45 @@ export function EventDetailsPage() {
       endAt: toDatetimeLocalValue(existingEvent.endAt),
       venueName: existingEvent.venue?.name ?? 'Telekom Campus, Bonn',
       venueAddress: existingEvent.venue?.address ?? '',
+      organizerId: existingEvent.organizer?.id ?? '',
       status: existingEvent.status,
     })
   }, [existingEvent, form])
+
+  useEffect(() => {
+    if (showOrganizerSelector && soleOrganizer) {
+      form.setValue('organizerId', soleOrganizer.id)
+    }
+  }, [form, showOrganizerSelector, soleOrganizer])
 
   const selectedType = useWatch({ control: form.control, name: 'type' })
   const selectedStatus = useWatch({ control: form.control, name: 'status' })
   const venueName = useWatch({ control: form.control, name: 'venueName' })
   const venueAddress = useWatch({ control: form.control, name: 'venueAddress' })
+  const selectedOrganizerId = useWatch({
+    control: form.control,
+    name: 'organizerId',
+  })
+  const statusOptions: Array<{ value: EventStatus; label: string }> =
+    isCreateMode
+      ? [{ value: 'DRAFT', label: 'Draft' }]
+      : existingEvent?.status === 'DRAFT'
+        ? [
+            { value: 'DRAFT', label: 'Draft' },
+            { value: 'PUBLISHED', label: 'Published' },
+          ]
+        : existingEvent?.status === 'PUBLISHED'
+          ? [
+              { value: 'PUBLISHED', label: 'Published' },
+              { value: 'CANCELLED', label: 'Cancelled' },
+            ]
+          : [{ value: 'CANCELLED', label: 'Cancelled' }]
 
   const onSubmit = form.handleSubmit(async (values) => {
     const payload = {
+      organizerId: showOrganizerSelector
+        ? values.organizerId || organizers[0]?.id
+        : undefined,
       title: values.title,
       type: values.type as EventType,
       description: values.description,
@@ -188,6 +225,51 @@ export function EventDetailsPage() {
           />
         </div>
 
+        {showOrganizerSelector && (
+          <div className="space-y-2">
+            <label
+              htmlFor="organizer-team"
+              className="block text-[13px] font-medium text-muted-foreground"
+            >
+              Organizer team
+            </label>
+            {organizersQuery.isPending ? (
+              <p className="text-sm text-muted-foreground">
+                Loading organizer teams...
+              </p>
+            ) : organizersQuery.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                Could not load your organizer teams. Refresh and try again.
+              </p>
+            ) : organizers.length === 0 ? (
+              <p role="alert" className="text-sm text-muted-foreground">
+                You need OWNER, ADMIN, or MANAGER access to an organizer team
+                before creating an event.
+              </p>
+            ) : organizers.length === 1 ? (
+              <>
+                <input type="hidden" {...form.register('organizerId')} />
+                <p className="rounded-lg bg-surface px-3 py-2 text-sm text-foreground">
+                  {organizers[0].name}
+                </p>
+              </>
+            ) : (
+              <select
+                id="organizer-team"
+                {...form.register('organizerId')}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              >
+                <option value="">Choose an organizer team</option>
+                {organizers.map((organizer) => (
+                  <option key={organizer.id} value={organizer.id}>
+                    {organizer.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium text-muted-foreground">
             Location
@@ -207,11 +289,7 @@ export function EventDetailsPage() {
               form.setValue('status', next, { shouldDirty: true })
             }
           }}
-          options={[
-            { value: 'DRAFT', label: 'Draft' },
-            { value: 'PUBLISHED', label: 'Published' },
-            { value: 'CANCELLED', label: 'Cancelled' },
-          ]}
+          options={statusOptions}
         />
 
         <Button
@@ -220,6 +298,11 @@ export function EventDetailsPage() {
           fullWidth
           disabled={
             createEventMutation.isPending || updateEventMutation.isPending
+            || (showOrganizerSelector &&
+              (organizersQuery.isPending ||
+                organizersQuery.isError ||
+                organizers.length === 0 ||
+                (organizers.length > 1 && !selectedOrganizerId)))
           }
         >
           {createEventMutation.isPending || updateEventMutation.isPending

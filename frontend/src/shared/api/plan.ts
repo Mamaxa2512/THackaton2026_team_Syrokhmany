@@ -6,6 +6,7 @@ import type {
 } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
+import { getBackendEvent, selectedIds, type BackendPlan } from '@/shared/api/backend-events'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
 
 export function doSessionsOverlap(a: AgendaItem, b: AgendaItem): boolean {
@@ -40,9 +41,8 @@ export async function toggleAgendaSelection(
     if (selected.has(agendaItemId)) {
       selected.delete(agendaItemId)
     } else {
-      // Prototype rule 5.8: selecting a dimmed overlapping session automatically deselects the conflicting one
       for (const existingId of [...selected]) {
-        const existingItem = event.agenda.find((i) => i.id === existingId)
+        const existingItem = event.agenda.find((item) => item.id === existingId)
         if (existingItem && doSessionsOverlap(existingItem, target)) {
           selected.delete(existingId)
         }
@@ -55,10 +55,36 @@ export async function toggleAgendaSelection(
     return event.selectedAgendaItemIds
   }
 
-  return apiRequest<string[]>(
-    `/users/me/agenda-selections/${encodeURIComponent(agendaItemId)}`,
-    { method: 'PUT' },
-  )
+  const event = await getBackendEvent(eventSlugOrId)
+  const target = event.agenda.find((item) => item.id === agendaItemId)
+  if (!target) {
+    throw new ApiError(404, 'AGENDA_ITEM_NOT_FOUND', 'Session not found.')
+  }
+
+  if (event.selectedAgendaItemIds.includes(agendaItemId)) {
+    await apiRequest(
+      `/users/me/agenda-selections/${encodeURIComponent(agendaItemId)}`,
+      { method: 'DELETE' },
+    )
+  } else {
+    const conflictingSelections = event.agenda.filter(
+      (item) =>
+        event.selectedAgendaItemIds.includes(item.id) &&
+        doSessionsOverlap(item, target),
+    )
+    for (const item of conflictingSelections) {
+      await apiRequest(
+        `/users/me/agenda-selections/${encodeURIComponent(item.id)}`,
+        { method: 'DELETE' },
+      )
+    }
+    await apiRequest(
+      `/users/me/agenda-selections/${encodeURIComponent(agendaItemId)}`,
+      { method: 'PUT' },
+    )
+  }
+  const plan = await apiRequest<BackendPlan>(`/users/me/agenda-selections?eventId=${event.id}`)
+  return selectedIds(plan)
 }
 
 export interface EventUpdatesResponse {

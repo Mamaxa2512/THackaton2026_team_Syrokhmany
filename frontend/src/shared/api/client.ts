@@ -1,3 +1,5 @@
+import { apiMessages } from '@/shared/i18n/api'
+
 export interface ApiErrorPayload {
   error?: {
     code?: string
@@ -18,7 +20,7 @@ export class ApiError extends Error {
 }
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+  (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/$/, '')
 
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
@@ -31,24 +33,35 @@ export async function apiRequest<T>(
   const { body, headers, ...rest } = options
   const url = path.startsWith('http') ? path : `${API_BASE_URL}${path}`
 
-  const response = await fetch(url, {
-    ...rest,
-    credentials: 'include',
-    headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...headers,
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...rest,
+      credentials: 'include',
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(0, 'NETWORK_ERROR', apiMessages.networkError)
+  }
 
   if (!response.ok) {
     let code = 'HTTP_ERROR'
-    let message = response.statusText || 'Request failed'
+    let message = response.statusText || apiMessages.requestFailed
 
     try {
-      const data = (await response.json()) as ApiErrorPayload
-      if (data.error?.code) code = data.error.code
-      if (data.error?.message) message = data.error.message
+      const data: unknown = await response.json()
+      if (typeof data === 'object' && data !== null && 'error' in data) {
+        const detail = data.error
+        if (typeof detail === 'object' && detail !== null) {
+          if ('code' in detail && typeof detail.code === 'string') code = detail.code
+          if ('message' in detail && typeof detail.message === 'string') message = detail.message
+        }
+      }
     } catch {
       // Keep fallback status error when response body is not JSON
     }
@@ -60,5 +73,9 @@ export async function apiRequest<T>(
     return undefined as T
   }
 
-  return (await response.json()) as T
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new ApiError(response.status, 'INVALID_RESPONSE', apiMessages.invalidResponse)
+  }
 }

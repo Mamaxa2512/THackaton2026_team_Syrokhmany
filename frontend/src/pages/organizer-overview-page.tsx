@@ -181,7 +181,7 @@ export function OrganizerOverviewPage() {
         >
           <div className="rounded-[16px] bg-surface p-4">
             <p className="text-[26px] leading-none font-bold tracking-tight text-foreground">
-              {event.registeredCount}
+              {event.registeredCount ?? '—'}
             </p>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               registered
@@ -189,7 +189,7 @@ export function OrganizerOverviewPage() {
           </div>
           <div className="rounded-[16px] bg-surface p-4">
             <p className="text-[26px] leading-none font-bold tracking-tight text-foreground">
-              {event.inPlansCount}
+              {event.inPlansCount ?? '—'}
             </p>
             <p className="mt-1.5 text-[13px] text-muted-foreground">in plans</p>
           </div>

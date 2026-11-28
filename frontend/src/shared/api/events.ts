@@ -5,6 +5,7 @@ import type {
   EventStatus,
   EventTeamMember,
   EventType,
+  EventVisibility,
   StaffTask,
   TaskPriority,
   TaskStatus,
@@ -14,9 +15,11 @@ import type {
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
+import { allPages, getBackendEvent, listBackendEvents, resolveEventId } from '@/shared/api/backend-events'
 import { getUserTimezone } from '@/shared/lib/date'
 
 export interface EventWritePayload {
+  organizerId?: string
   title: string
   type: EventType
   description: string
@@ -58,6 +61,35 @@ function slugify(value: string): string {
     .replace(/(^-|-$)/g, '')
 }
 
+interface BackendVenue {
+  id: string
+  name: string
+  address: string
+}
+
+async function resolveVenueId(
+  name: string | undefined,
+  address: string | undefined,
+): Promise<string | null> {
+  const normalizedName = name?.trim()
+  const normalizedAddress = address?.trim()
+  if (!normalizedName || !normalizedAddress) return null
+
+  const venues = await allPages<BackendVenue>('/venues')
+  const existing = venues.find(
+    (venue) =>
+      venue.name.toLocaleLowerCase() === normalizedName.toLocaleLowerCase() &&
+      venue.address.toLocaleLowerCase() === normalizedAddress.toLocaleLowerCase(),
+  )
+  if (existing) return existing.id
+
+  const created = await apiRequest<BackendVenue>('/venues', {
+    method: 'POST',
+    body: { name: normalizedName, address: normalizedAddress },
+  })
+  return created.id
+}
+
 export async function listMyEvents(): Promise<UserEventItem[]> {
   if (USE_MOCK_API) {
     await mockDelay()
@@ -68,8 +100,7 @@ export async function listMyEvents(): Promise<UserEventItem[]> {
     }))
   }
 
-  const response = await apiRequest<{ items: UserEventItem[] }>('/events')
-  return response.items
+  return listBackendEvents()
 }
 
 export async function getEventBySlug(slug: string): Promise<EventDetail> {
@@ -88,7 +119,7 @@ export async function getEventBySlug(slug: string): Promise<EventDetail> {
     }
   }
 
-  return apiRequest<EventDetail>(`/events/${encodeURIComponent(slug)}`)
+  return getBackendEvent(slug)
 }
 
 export async function createEvent(
@@ -168,10 +199,37 @@ export async function createEvent(
     return newEvent
   }
 
-  return apiRequest<EventDetail>('/organizers/me/events', {
-    method: 'POST',
-    body: payload,
-  })
+  if (!payload.organizerId) {
+    throw new ApiError(422, 'ORGANIZER_REQUIRED', 'Choose an organizer team first.')
+  }
+  if (payload.capacity !== undefined) {
+    throw new ApiError(
+      501,
+      'EVENT_CAPACITY_UNAVAILABLE',
+      'Event capacity is not supported by the backend yet.',
+    )
+  }
+
+  const venueId = await resolveVenueId(payload.venueName, payload.venueAddress)
+  const created = await apiRequest<{ slug: string }>(
+    `/organizers/${encodeURIComponent(payload.organizerId)}/events`,
+    {
+      method: 'POST',
+      body: {
+        title: payload.title.trim(),
+        type: payload.type,
+        description: payload.description.trim(),
+        visibility: 'PRIVATE',
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+        timezone: getUserTimezone(),
+        defaultLanguage: 'EN',
+        registrationRequired: true,
+        venueId,
+      },
+    },
+  )
+  return getBackendEvent(created.slug)
 }
 
 export async function updateEvent(
@@ -227,10 +285,50 @@ export async function updateEvent(
     return updated
   }
 
-  return apiRequest<EventDetail>(`/events/${eventId}`, {
+  if (payload.capacity !== undefined) {
+    throw new ApiError(
+      501,
+      'EVENT_CAPACITY_UNAVAILABLE',
+      'Event capacity is not supported by the backend yet.',
+    )
+  }
+
+  const current = await getBackendEvent(eventId)
+  const body: {
+    title?: string
+    type?: EventType
+    description?: string
+    startAt?: string
+    endAt?: string
+    status?: EventStatus
+    visibility?: EventVisibility
+    venueId?: string | null
+  } = {}
+
+  if (payload.title !== undefined) body.title = payload.title.trim()
+  if (payload.type !== undefined) body.type = payload.type
+  if (payload.description !== undefined) {
+    body.description = payload.description.trim()
+  }
+  if (payload.startAt !== undefined) body.startAt = payload.startAt
+  if (payload.endAt !== undefined) body.endAt = payload.endAt
+  if (payload.status !== undefined) {
+    body.status = payload.status
+    if (payload.status === 'PUBLISHED') body.visibility = 'PUBLIC'
+    if (payload.status === 'DRAFT') body.visibility = 'PRIVATE'
+  }
+  if (payload.venueName !== undefined || payload.venueAddress !== undefined) {
+    body.venueId = await resolveVenueId(
+      payload.venueName ?? current.venue?.name,
+      payload.venueAddress ?? current.venue?.address,
+    )
+  }
+
+  await apiRequest<unknown>(`/events/${current.id}`, {
     method: 'PATCH',
-    body: payload,
+    body,
   })
+  return getBackendEvent(current.slug)
 }
 
 export async function registerForEvent(eventId: string): Promise<EventDetail> {
@@ -246,7 +344,7 @@ export async function registerForEvent(eventId: string): Promise<EventDetail> {
     }
     if (!event.isRegistered) {
       event.isRegistered = true
-      event.registeredCount += 1
+      event.registeredCount = (event.registeredCount ?? 0) + 1
       event.registrationId = `REG-${event.slug.slice(0, 6).toUpperCase()}-${Math.floor(Math.random() * 9000 + 1000)}`
     }
 
@@ -268,7 +366,8 @@ export async function registerForEvent(eventId: string): Promise<EventDetail> {
     return { ...event }
   }
 
-  await apiRequest(`/events/${eventId}/registrations/me`, { method: 'PUT' })
+  const id = await resolveEventId(eventId)
+  await apiRequest(`/events/${id}/registrations/me`, { method: 'PUT' })
   return getEventBySlug(eventId)
 }
 
@@ -284,14 +383,15 @@ export async function cancelEventRegistration(
     }
     if (event.isRegistered) {
       event.isRegistered = false
-      event.registeredCount = Math.max(0, event.registeredCount - 1)
+      event.registeredCount = Math.max(0, (event.registeredCount ?? 0) - 1)
       event.registrationId = null
     }
     writeMockDb(db)
     return { ...event }
   }
 
-  await apiRequest<void>(`/events/${eventId}/registrations/me`, {
+  const id = await resolveEventId(eventId)
+  await apiRequest<void>(`/events/${id}/registrations/me`, {
     method: 'DELETE',
   })
   return getEventBySlug(eventId)
@@ -306,10 +406,8 @@ export async function listEventTasks(eventId: string): Promise<StaffTask[]> {
     return db.tasks.filter((t) => t.eventId === targetId)
   }
 
-  const response = await apiRequest<{ items: StaffTask[] }>(
-    `/events/${eventId}/tasks`,
-  )
-  return response.items
+  const id = await resolveEventId(eventId)
+  return allPages<StaffTask>(`/events/${id}/tasks`)
 }
 
 export async function createEventTask(
@@ -344,7 +442,8 @@ export async function createEventTask(
     return task
   }
 
-  return apiRequest<StaffTask>(`/events/${eventId}/tasks`, {
+  const id = await resolveEventId(eventId)
+  return apiRequest<StaffTask>(`/events/${id}/tasks`, {
     method: 'POST',
     body: payload,
   })
@@ -389,7 +488,8 @@ export async function updateEventTask(
     return updated
   }
 
-  return apiRequest<StaffTask>(`/events/${eventId}/tasks/${taskId}`, {
+  const id = await resolveEventId(eventId)
+  return apiRequest<StaffTask>(`/events/${id}/tasks/${taskId}`, {
     method: 'PATCH',
     body: payload,
   })
@@ -464,7 +564,7 @@ export async function sendEventNotification(
       ...db.updates,
     ]
     writeMockDb(db)
-    return { deliveredTo }
+    return { deliveredTo: deliveredTo ?? 0 }
   }
 
   return apiRequest<{ deliveredTo: number }>(

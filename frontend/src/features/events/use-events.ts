@@ -23,6 +23,7 @@ import {
   toggleAgendaSelection,
   updateEventChannelPreference,
 } from '@/shared/api/plan'
+import { listMyManagedOrganizers } from '@/shared/api/organizers'
 import { noteFoldersKey } from '@/features/notes/use-notes'
 
 export const eventsKeys = {
@@ -30,6 +31,14 @@ export const eventsKeys = {
   detail: (slug: string) => ['events', 'detail', slug] as const,
   tasks: (slug: string) => ['events', 'tasks', slug] as const,
   updates: (slug: string) => ['events', 'updates', slug] as const,
+}
+
+export function useMyOrganizers(enabled: boolean) {
+  return useQuery({
+    queryKey: ['organizers', 'mine'],
+    queryFn: listMyManagedOrganizers,
+    enabled,
+  })
 }
 
 export function useMyEvents() {
