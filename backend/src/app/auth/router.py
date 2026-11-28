@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth import service
 from app.auth.constants import SESSION_COOKIE_NAME
+from app.auth.dependencies import CurrentUserDep
 from app.auth.schemas import (
     SessionCreate,
     SessionRead,
@@ -13,8 +14,10 @@ from app.auth.schemas import (
 )
 from app.auth.service import SessionRejected
 from app.core.dependencies import ClockDep, EmailSenderDep, SessionDep, SettingsDep
+from app.users.schemas import UserRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+me_router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post(
@@ -78,3 +81,32 @@ async def create_session(
         samesite="lax",
     )
     return SessionRead(user=result.user, expires_at=result.expires_at)
+
+
+@router.delete("/sessions/current", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_current_session(
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    clock: ClockDep,
+) -> None:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token is not None:
+        await service.revoke_current_session(session, token=token, now=clock.now())
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+
+
+@router.delete("/sessions", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_all_sessions(
+    user: CurrentUserDep,
+    response: Response,
+    session: SessionDep,
+    clock: ClockDep,
+) -> None:
+    await service.revoke_all_sessions(session, user_id=user.id, now=clock.now())
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+
+
+@me_router.get("/me", response_model=UserRead)
+async def read_current_user(user: CurrentUserDep) -> UserRead:
+    return user

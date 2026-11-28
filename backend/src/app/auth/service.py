@@ -3,6 +3,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +13,7 @@ from app.auth.models import AuthTokenPurpose
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.email import EmailSender
+from app.core.errors import Unauthorized
 from app.core.security import (
     codes_match,
     generate_numeric_code,
@@ -153,3 +155,28 @@ async def create_session(
         token=session_token,
         expires_at=expires_at,
     )
+
+
+async def resolve_session(session: AsyncSession, *, token: str, now: datetime) -> UserRead:
+    record = await repository.find_active_session(
+        session,
+        token_hash=hash_session_token(token),
+        now=now,
+    )
+    if record is None:
+        raise Unauthorized("Session is invalid or expired", code="unauthenticated")
+
+    user = await users_service.get_for_session(session, record.user_id)
+    if user is None:
+        raise Unauthorized("Session is invalid or expired", code="unauthenticated")
+    return user
+
+
+async def revoke_current_session(session: AsyncSession, *, token: str, now: datetime) -> None:
+    record = await repository.find_session_by_hash(session, hash_session_token(token))
+    if record is not None:
+        await repository.revoke_session(session, record, now)
+
+
+async def revoke_all_sessions(session: AsyncSession, *, user_id: UUID, now: datetime) -> None:
+    await repository.revoke_all_sessions(session, user_id, now)
