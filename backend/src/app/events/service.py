@@ -110,8 +110,20 @@ class EventService:
         """Return the catalog view of one event by id."""
         event = await self._repository.get_event_by_id(event_id)
         if event is None:
-            raise NotFound("Event not found")
+            raise NotFound("Event not found", code="event_not_found")
         return self._to_summary(event)
+
+    async def ensure_room_in_event(self, event_id: UUID, room_id: UUID) -> None:
+        """Reject a room that is missing or belongs to another event's venue."""
+        event = await self._repository.get_event(event_id)
+        if event is None:
+            raise NotFound("Event not found", code="event_not_found")
+        room = await self._repository.get_room(room_id)
+        if room is None or event.venue_id is None or room.venue_id != event.venue_id:
+            raise Validation(
+                "Room does not belong to the event venue",
+                code="unknown_room",
+            )
 
     async def list_event_summaries(self, event_ids: Sequence[UUID]) -> dict[UUID, EventSummary]:
         """Return catalog views of several events, keyed by id."""
