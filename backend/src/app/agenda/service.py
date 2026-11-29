@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agenda.enums import AgendaItemType, SpeakerRole
-from app.agenda.models import AgendaItem, Session, SessionSpeaker, TimeSlot
+from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot
 from app.agenda.repository import AgendaRepository
 from app.agenda.schemas import (
     AgendaItemCreate,
@@ -22,7 +22,10 @@ from app.agenda.schemas import (
     SessionUpdate,
     SpeakerAssignment,
     SpeakerAssignmentCreate,
+    SpeakerCreate,
+    SpeakerList,
     SpeakerRead,
+    SpeakerUpdate,
     TimeSlotRead,
     TimeSlotUpdate,
     TrackRead,
@@ -424,6 +427,63 @@ class AgendaService:
         if link is None:
             return
         await self._repository.delete_session_speaker(link)
+        await self._session.flush()
+
+    async def list_speakers(
+        self,
+        *,
+        limit: int,
+        offset: int,
+        user: UserRead,
+    ) -> SpeakerList:
+        self._organizers.require_active(user)
+        speakers, total = await self._repository.list_speakers(limit=limit, offset=offset)
+        return SpeakerList(
+            items=[SpeakerRead.model_validate(speaker) for speaker in speakers],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def create_speaker(
+        self,
+        payload: SpeakerCreate,
+        user: UserRead,
+    ) -> SpeakerRead:
+        await self._organizers.require_any_manage_role(user)
+        speaker = Speaker(**payload.model_dump())
+        await self._repository.add_speaker(speaker)
+        return SpeakerRead.model_validate(speaker)
+
+    async def get_speaker(self, speaker_id: UUID, user: UserRead) -> SpeakerRead:
+        self._organizers.require_active(user)
+        speaker = await self._repository.get_speaker(speaker_id)
+        if speaker is None:
+            raise NotFound("Speaker not found", code="speaker_not_found")
+        return SpeakerRead.model_validate(speaker)
+
+    async def update_speaker(
+        self,
+        speaker_id: UUID,
+        payload: SpeakerUpdate,
+        user: UserRead,
+    ) -> SpeakerRead:
+        await self._organizers.require_any_manage_role(user)
+        speaker = await self._repository.get_speaker(speaker_id)
+        if speaker is None:
+            raise NotFound("Speaker not found", code="speaker_not_found")
+
+        for field, value in payload.model_dump(exclude_unset=True).items():
+            setattr(speaker, field, value)
+        await self._session.flush()
+        return await self.get_speaker(speaker_id, user)
+
+    async def delete_speaker(self, speaker_id: UUID, user: UserRead) -> None:
+        await self._organizers.require_any_manage_role(user)
+        speaker = await self._repository.get_speaker(speaker_id)
+        if speaker is None:
+            raise NotFound("Speaker not found", code="speaker_not_found")
+        await self._repository.delete_speaker(speaker)
         await self._session.flush()
 
     async def list_items_by_ids(

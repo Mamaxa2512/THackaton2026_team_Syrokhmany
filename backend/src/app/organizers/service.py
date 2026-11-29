@@ -31,6 +31,8 @@ from app.users.service import UserService
 
 ALL_ROLES = frozenset(OrganizerRole)
 MANAGE_ROLES = frozenset({OrganizerRole.OWNER, OrganizerRole.ADMIN})
+# Roles that may change resources shared by every team, such as the speaker catalog.
+EVENT_MANAGE_ROLES = frozenset({OrganizerRole.OWNER, OrganizerRole.ADMIN, OrganizerRole.MANAGER})
 
 
 class OrganizerService:
@@ -48,6 +50,11 @@ class OrganizerService:
     def check_role_assignment(actor: MemberRead, role: OrganizerRole) -> None:
         if actor.role != OrganizerRole.OWNER and role in MANAGE_ROLES:
             raise Forbidden("Only an owner can manage owners and admins")
+
+    async def require_any_manage_role(self, user: UserRead) -> None:
+        self.require_active(user)
+        if not await self._repository.has_manage_membership(user.id, EVENT_MANAGE_ROLES):
+            raise Forbidden("Insufficient team permissions", code="organizer_access_denied")
 
     async def require_role(
         self,
