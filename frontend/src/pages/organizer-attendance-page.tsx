@@ -16,7 +16,10 @@ import {
   useCheckInParticipant,
   useEventAttendance,
   useEventDetail,
+  useSelfStaffCheckIn,
+  useSelfStaffCheckOut,
   useUndoCheckIn,
+  useUpdateEventStaff,
 } from '@/features/events/use-events'
 import { ApiError } from '@/shared/api/client'
 import { cn } from '@/shared/lib/cn'
@@ -34,6 +37,15 @@ import { useToast } from '@/shared/ui/toast'
 type RoleFilter = 'ALL' | 'ATTENDEE' | 'STAFF'
 type StatusFilter = 'ALL' | 'CHECKED_IN' | 'WAITING'
 
+function formatRecordSubtitle(record: EventAttendeeRecord): string {
+  const prefix =
+    record.role === 'STAFF' && record.roleLabel
+      ? record.roleLabel
+      : (record.company ?? '')
+  if (!record.passCode) return prefix
+  return prefix ? `${prefix} · ${record.passCode}` : record.passCode
+}
+
 export function OrganizerAttendancePage() {
   const { slug = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -44,6 +56,9 @@ export function OrganizerAttendancePage() {
   const { data: attendance, isPending } = useEventAttendance(slug)
   const checkInMutation = useCheckInParticipant(slug)
   const undoCheckInMutation = useUndoCheckIn(slug)
+  const selfCheckInMutation = useSelfStaffCheckIn(slug)
+  const selfCheckOutMutation = useSelfStaffCheckOut(slug)
+  const updateStaffMutation = useUpdateEventStaff(slug)
 
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
@@ -78,6 +93,17 @@ export function OrganizerAttendancePage() {
       }
     },
     [checkInMutation, showToast],
+  )
+
+  const showActionError = useCallback(
+    (err: unknown) => {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Could not update this check-in. Please try again.'
+      showToast(message, 'error')
+    },
+    [showToast],
   )
 
   // Handle direct QR deep-link scan (?scan=CODE)
@@ -124,15 +150,34 @@ export function OrganizerAttendancePage() {
   }
 
   const handleToggleRow = async (record: EventAttendeeRecord) => {
-    if (record.checkedInAt) {
-      await undoCheckInMutation.mutateAsync(record.registrationId)
-      showToast(`Check-in undone for ${record.name}`)
-    } else {
+    try {
+      if (record.role === 'STAFF') {
+        const member = await updateStaffMutation.mutateAsync({
+          userId: record.userId,
+          payload: { checkedIn: !record.checkedInAt },
+        })
+        showToast(
+          member.checkedInAt
+            ? `${record.name} checked in`
+            : `Check-in undone for ${record.name}`,
+          member.checkedInAt ? 'success' : 'default',
+        )
+        return
+      }
+
+      if (record.checkedInAt) {
+        await undoCheckInMutation.mutateAsync(record.registrationId)
+        showToast(`Check-in undone for ${record.name}`)
+        return
+      }
+
       const result = await checkInMutation.mutateAsync({
         registrationId: record.registrationId,
       })
       setLastScanned(result.record)
       showToast(`${record.name} checked in`, 'success')
+    } catch (err) {
+      showActionError(err)
     }
   }
 
@@ -146,15 +191,21 @@ export function OrganizerAttendancePage() {
 
   const handleSelfStaffToggle = async () => {
     if (!myStaffRecord) return
-    if (myStaffRecord.checkedInAt) {
-      await undoCheckInMutation.mutateAsync(myStaffRecord.registrationId)
-      showToast('Marked yourself as off-site')
-    } else {
-      const result = await checkInMutation.mutateAsync({
-        registrationId: myStaffRecord.registrationId,
+    try {
+      if (myStaffRecord.checkedInAt) {
+        await selfCheckOutMutation.mutateAsync()
+        showToast('Marked yourself as off-site')
+        return
+      }
+      const member = await selfCheckInMutation.mutateAsync()
+      setLastScanned({
+        ...myStaffRecord,
+        status: 'ATTENDED',
+        checkedInAt: member.checkedInAt,
       })
-      setLastScanned(result.record)
       showToast('You are checked in as Staff on-site', 'success')
+    } catch (err) {
+      showActionError(err)
     }
   }
 
@@ -300,11 +351,12 @@ export function OrganizerAttendancePage() {
             <button
               type="button"
               disabled={
-                checkInMutation.isPending || undoCheckInMutation.isPending
+                selfCheckInMutation.isPending ||
+                selfCheckOutMutation.isPending
               }
               onClick={() => void handleSelfStaffToggle()}
               className={cn(
-                'inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] px-3.5 text-[13px] font-semibold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
+                'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] px-3.5 text-[13px] font-semibold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
                 myStaffRecord.checkedInAt
                   ? 'bg-muted text-muted-foreground hover:bg-surface-strong hover:text-foreground'
                   : 'bg-[#15803D] text-white hover:bg-[#126b33]',
@@ -316,7 +368,11 @@ export function OrganizerAttendancePage() {
         )}
 
         {lastScanned && (
-          <div className="glass-panel flex items-center justify-between gap-3 rounded-[16px] p-3.5">
+          <div
+            role="status"
+            aria-live="polite"
+            className="glass-panel flex items-center justify-between gap-3 rounded-[16px] p-3.5"
+          >
             <div className="flex min-w-0 items-center gap-3">
               <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E6F7ED] text-[#15803D]">
                 <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
@@ -423,12 +479,7 @@ export function OrganizerAttendancePage() {
                       </span>
                     </div>
                     <p className="truncate text-[12px] text-muted-foreground">
-                      {record.role === 'STAFF' && record.roleLabel
-                        ? `${record.roleLabel} · `
-                        : record.company
-                          ? `${record.company} · `
-                          : ''}
-                      {record.passCode}
+                      {formatRecordSubtitle(record)}
                     </p>
                     {record.checkedInAt ? (
                       <p className="mt-0.5 text-[12px] font-medium text-[#15803D]">
@@ -446,11 +497,13 @@ export function OrganizerAttendancePage() {
                 <button
                   type="button"
                   disabled={
-                    checkInMutation.isPending || undoCheckInMutation.isPending
+                    checkInMutation.isPending ||
+                    undoCheckInMutation.isPending ||
+                    updateStaffMutation.isPending
                   }
                   onClick={() => void handleToggleRow(record)}
                   className={cn(
-                    'inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
+                    'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
                     isCheckedIn
                       ? 'bg-muted text-muted-foreground hover:bg-surface-strong hover:text-foreground'
                       : 'bg-primary text-white hover:bg-[#c80066]',

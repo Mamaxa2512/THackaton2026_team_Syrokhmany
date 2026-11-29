@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { EventFeedbackPayload, UpdateChannelKey } from '@/entities/domain'
 import {
   checkInParticipant,
@@ -7,17 +8,23 @@ import {
 } from '@/shared/api/attendance'
 import {
   cancelEventRegistration,
+  checkInSelfAsStaff,
+  checkOutSelfAsStaff,
   createEvent,
   createEventTask,
   getEventBySlug,
+  getEventStaff,
   inviteTeammate,
   listEventTasks,
   listMyEvents,
   registerForEvent,
+  removeEventStaff,
   sendEventNotification,
   submitEventFeedback,
   updateEvent,
+  updateEventStaff,
   updateEventTask,
+  type EventStaffUpdatePayload,
   type EventWritePayload,
   type SendNotificationPayload,
   type TaskCreatePayload,
@@ -37,6 +44,7 @@ export const eventsKeys = {
   tasks: (slug: string) => ['events', 'tasks', slug] as const,
   updates: (slug: string) => ['events', 'updates', slug] as const,
   attendance: (slug: string) => ['events', 'attendance', slug] as const,
+  staff: (slug: string) => ['events', 'staff', slug] as const,
 }
 
 export function useMyOrganizers(enabled: boolean) {
@@ -201,6 +209,58 @@ export function useInviteTeammate(slug: string) {
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
       void queryClient.invalidateQueries({ queryKey: eventsKeys.attendance(slug) })
     },
+  })
+}
+
+function invalidateStaffViews(queryClient: QueryClient, slug: string): void {
+  void queryClient.invalidateQueries({ queryKey: eventsKeys.staff(slug) })
+  void queryClient.invalidateQueries({ queryKey: eventsKeys.attendance(slug) })
+  void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+}
+
+export function useEventStaff(slug: string | undefined) {
+  return useQuery({
+    queryKey: eventsKeys.staff(slug ?? ''),
+    queryFn: () => getEventStaff(slug ?? ''),
+    enabled: Boolean(slug),
+  })
+}
+
+export function useSelfStaffCheckIn(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => checkInSelfAsStaff(slug),
+    onSuccess: () => invalidateStaffViews(queryClient, slug),
+  })
+}
+
+export function useSelfStaffCheckOut(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => checkOutSelfAsStaff(slug),
+    onSuccess: () => invalidateStaffViews(queryClient, slug),
+  })
+}
+
+export function useUpdateEventStaff(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      userId,
+      payload,
+    }: {
+      userId: string
+      payload: EventStaffUpdatePayload
+    }) => updateEventStaff(slug, userId, payload),
+    onSuccess: () => invalidateStaffViews(queryClient, slug),
+  })
+}
+
+export function useRemoveEventStaff(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => removeEventStaff(slug, userId),
+    onSuccess: () => invalidateStaffViews(queryClient, slug),
   })
 }
 

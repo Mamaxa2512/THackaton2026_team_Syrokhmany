@@ -2,14 +2,62 @@ import type {
   AttendanceSummary,
   EventAttendeeRecord,
   EventDetail,
+  RegistrationStatus,
 } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
+import { resolveEventId } from '@/shared/api/backend-events'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import {
   readMockDb,
   writeMockDb,
   type MockDatabase,
 } from '@/shared/api/mock-db'
+
+interface BackendRegistrationAttendee {
+  registrationId: string
+  userId: string
+  name: string
+  email: string
+  passCode: string
+  status: RegistrationStatus
+  createdAt: string
+  checkedInAt: string | null
+}
+
+interface BackendRegistrationPage {
+  items: BackendRegistrationAttendee[]
+  total: number
+  limit: number
+  offset: number
+  checkedInCount: number
+}
+
+interface BackendEventStaff {
+  id: string
+  eventId: string
+  userId: string
+  name: string
+  email: string
+  roleLabel: string
+  checkedInAt: string | null
+}
+
+interface BackendEventStaffList {
+  items: BackendEventStaff[]
+  total: number
+  checkedInCount: number
+}
+
+interface BackendCheckInResult {
+  registrationId: string
+  userId: string
+  name: string
+  email: string
+  passCode: string
+  status: RegistrationStatus
+  checkedInAt: string | null
+  alreadyCheckedIn: boolean
+}
 
 export function parseQrPassCode(rawInput: string): string {
   const trimmed = rawInput.trim()
@@ -98,6 +146,90 @@ function ensureAttendanceList(
   return db.attendance[event.id]
 }
 
+function toAttendeeRecord(
+  item: BackendRegistrationAttendee,
+  eventId: string,
+): EventAttendeeRecord {
+  return {
+    registrationId: item.registrationId,
+    eventId,
+    userId: item.userId,
+    name: item.name,
+    email: item.email,
+    role: 'ATTENDEE',
+    status: item.status,
+    passCode: item.passCode,
+    createdAt: item.createdAt,
+    checkedInAt: item.checkedInAt,
+  }
+}
+
+function toStaffRecord(
+  item: BackendEventStaff,
+  eventId: string,
+): EventAttendeeRecord {
+  // The staff endpoint exposes no pass code and no registration timestamp.
+  // Keep the record shape complete so consumers never read undefined.
+  return {
+    registrationId: item.id,
+    eventId,
+    userId: item.userId,
+    name: item.name,
+    email: item.email,
+    role: 'STAFF',
+    roleLabel: item.roleLabel,
+    status: item.checkedInAt ? 'ATTENDED' : 'CONFIRMED',
+    passCode: '',
+    createdAt: '',
+    checkedInAt: item.checkedInAt,
+  }
+}
+
+function toCheckInRecord(
+  result: BackendCheckInResult,
+  eventId: string,
+): EventAttendeeRecord {
+  // The check-in response is authoritative for the person just verified, but
+  // it carries no registration timestamp.
+  return {
+    registrationId: result.registrationId,
+    eventId,
+    userId: result.userId,
+    name: result.name,
+    email: result.email,
+    role: 'ATTENDEE',
+    status: result.status,
+    passCode: result.passCode,
+    createdAt: '',
+    checkedInAt: result.checkedInAt,
+  }
+}
+
+async function fetchAttendanceSummary(
+  eventId: string,
+  eventSlug: string,
+): Promise<AttendanceSummary> {
+  const [attendees, staff] = await Promise.all([
+    apiRequest<BackendRegistrationPage>(
+      `/events/${eventId}/registrations?limit=100`,
+    ),
+    apiRequest<BackendEventStaffList>(`/events/${eventId}/staff?limit=100`),
+  ])
+
+  return {
+    eventId,
+    eventSlug,
+    attendeesRegistered: attendees.total,
+    attendeesCheckedIn: attendees.checkedInCount,
+    staffTotal: staff.total,
+    staffCheckedIn: staff.checkedInCount,
+    records: [
+      ...attendees.items.map((item) => toAttendeeRecord(item, eventId)),
+      ...staff.items.map((item) => toStaffRecord(item, eventId)),
+    ],
+  }
+}
+
 export async function getEventAttendance(
   eventIdOrSlug: string,
 ): Promise<AttendanceSummary> {
@@ -114,9 +246,8 @@ export async function getEventAttendance(
     return buildAttendanceSummary(event, records)
   }
 
-  return apiRequest<AttendanceSummary>(
-    `/events/${encodeURIComponent(eventIdOrSlug)}/registrations`,
-  )
+  const eventId = await resolveEventId(eventIdOrSlug)
+  return fetchAttendanceSummary(eventId, eventIdOrSlug)
 }
 
 export async function checkInParticipant(
@@ -195,14 +326,24 @@ export async function checkInParticipant(
     }
   }
 
-  return apiRequest<{
-    record: EventAttendeeRecord
-    alreadyCheckedIn: boolean
-    summary: AttendanceSummary
-  }>(`/events/${encodeURIComponent(eventIdOrSlug)}/check-in`, {
-    method: 'POST',
-    body: payload,
-  })
+  const eventId = await resolveEventId(eventIdOrSlug)
+  const checkedIn = await apiRequest<BackendCheckInResult>(
+    `/events/${eventId}/check-in`,
+    {
+      method: 'POST',
+      body: payload,
+    },
+  )
+  const summary = await fetchAttendanceSummary(eventId, eventIdOrSlug)
+  const record = summary.records.find(
+    (item) => item.registrationId === checkedIn.registrationId,
+  )
+
+  return {
+    record: record ?? toCheckInRecord(checkedIn, eventId),
+    alreadyCheckedIn: checkedIn.alreadyCheckedIn,
+    summary,
+  }
 }
 
 export async function undoCheckInParticipant(
@@ -250,10 +391,12 @@ export async function undoCheckInParticipant(
     return buildAttendanceSummary(event, records)
   }
 
-  return apiRequest<AttendanceSummary>(
-    `/events/${encodeURIComponent(eventIdOrSlug)}/registrations/${encodeURIComponent(registrationId)}/check-in`,
+  const eventId = await resolveEventId(eventIdOrSlug)
+  await apiRequest<void>(
+    `/events/${eventId}/registrations/${encodeURIComponent(registrationId)}/check-in`,
     {
       method: 'DELETE',
     },
   )
+  return fetchAttendanceSummary(eventId, eventIdOrSlug)
 }

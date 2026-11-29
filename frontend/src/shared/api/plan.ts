@@ -6,7 +6,12 @@ import type {
 } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
-import { getBackendEvent, selectedIds, type BackendPlan } from '@/shared/api/backend-events'
+import {
+  getBackendEvent,
+  resolveEventId,
+  selectedIds,
+  type BackendPlan,
+} from '@/shared/api/backend-events'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
 
 export function doSessionsOverlap(a: AgendaItem, b: AgendaItem): boolean {
@@ -99,6 +104,83 @@ const DEFAULT_PREFS: EventUpdateChannelPrefs = {
   partnersOffers: false,
 }
 
+const PREF_KEYS: UpdateChannelKey[] = [
+  'scheduleChanges',
+  'reminders',
+  'announcements',
+  'partnersOffers',
+]
+
+const PREF_STORAGE_PREFIX = 'dt-events:update-prefs:'
+
+const DEFAULT_UPDATE_TITLE = 'Event update'
+
+interface BackendNotification {
+  id: string
+  eventId: string
+  channel: 'ANNOUNCEMENT'
+  title?: string | null
+  body: string
+  sentAt: string
+}
+
+interface BackendNotificationPage {
+  items: BackendNotification[]
+  total: number
+  limit: number
+  offset: number
+}
+
+function prefStorageKey(eventId: string): string {
+  return `${PREF_STORAGE_PREFIX}${eventId}`
+}
+
+function readStoredPrefs(eventId: string): EventUpdateChannelPrefs {
+  const prefs: EventUpdateChannelPrefs = { ...DEFAULT_PREFS }
+  if (typeof window === 'undefined' || !window.localStorage) return prefs
+  try {
+    const raw = window.localStorage.getItem(prefStorageKey(eventId))
+    if (!raw) return prefs
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null) return prefs
+    const record = parsed as Record<string, unknown>
+    for (const key of PREF_KEYS) {
+      const value = record[key]
+      if (typeof value === 'boolean') prefs[key] = value
+    }
+    return prefs
+  } catch {
+    return prefs
+  }
+}
+
+function writeStoredPrefs(
+  eventId: string,
+  prefs: EventUpdateChannelPrefs,
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) return
+  try {
+    window.localStorage.setItem(prefStorageKey(eventId), JSON.stringify(prefs))
+  } catch {
+    // Preferences are client-only; ignore storage failures (private mode/quota).
+  }
+}
+
+function toUpdateMessage(
+  notification: BackendNotification,
+  eventId: string,
+): EventUpdateMessage {
+  const title = notification.title?.trim()
+  return {
+    id: notification.id,
+    eventId: notification.eventId ?? eventId,
+    channel: 'announcements',
+    title: title && title.length > 0 ? title : DEFAULT_UPDATE_TITLE,
+    body: notification.body,
+    sentAt: notification.sentAt,
+  }
+}
+
 export async function getEventUpdates(
   eventSlugOrId: string,
 ): Promise<EventUpdatesResponse> {
@@ -118,9 +200,14 @@ export async function getEventUpdates(
     return { preferences, messages }
   }
 
-  return apiRequest<EventUpdatesResponse>(
-    `/events/${encodeURIComponent(eventSlugOrId)}/updates`,
+  const eventId = await resolveEventId(eventSlugOrId)
+  const page = await apiRequest<BackendNotificationPage>(
+    `/events/${encodeURIComponent(eventId)}/notifications?limit=50`,
   )
+  return {
+    preferences: readStoredPrefs(eventId),
+    messages: page.items.map((item) => toUpdateMessage(item, eventId)),
+  }
 }
 
 export async function updateEventChannelPreference(
@@ -145,11 +232,11 @@ export async function updateEventChannelPreference(
     return next
   }
 
-  return apiRequest<EventUpdateChannelPrefs>(
-    `/events/${encodeURIComponent(eventSlugOrId)}/update-preferences`,
-    {
-      method: 'PATCH',
-      body: { [channel]: enabled },
-    },
-  )
+  const eventId = await resolveEventId(eventSlugOrId)
+  const next: EventUpdateChannelPrefs = {
+    ...readStoredPrefs(eventId),
+    [channel]: enabled,
+  }
+  writeStoredPrefs(eventId, next)
+  return next
 }

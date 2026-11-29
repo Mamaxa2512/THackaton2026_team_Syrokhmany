@@ -5,6 +5,7 @@ import type {
   EventPerk,
   EventRegistration,
   EventSummary,
+  EventTeamMember,
   OrganizerRole,
   User,
   UserEventItem,
@@ -20,7 +21,25 @@ interface Page<T> {
 }
 
 interface MyRegistration extends EventRegistration {
+  passCode: string
+  feedbackSubmitted: boolean
   event: EventSummary
+}
+
+interface BackendStaffMember {
+  id: string
+  eventId: string
+  userId: string
+  name: string | null
+  email: string
+  roleLabel: string | null
+  checkedInAt: string | null
+}
+
+interface BackendStaffList {
+  items: BackendStaffMember[]
+  total: number
+  checkedInCount: number
 }
 
 interface PublicEvent extends EventSummary {
@@ -107,9 +126,38 @@ function toUserEvent(event: EventSummary, personal: PersonalEvents): UserEventIt
     ...event,
     role: event.organizer && personal.managedOrganizerIds.has(event.organizer.id) ? 'ORGANIZER' : 'PARTICIPANT',
     isRegistered: activeRegistration(registration),
-    feedbackSubmitted: false,
+    feedbackSubmitted: registration?.feedbackSubmitted ?? false,
     registeredCount: null,
     inPlansCount: null,
+  }
+}
+
+function toTeamMember(member: BackendStaffMember): EventTeamMember {
+  return {
+    id: member.id,
+    userId: member.userId,
+    name: member.name ?? member.email,
+    email: member.email,
+    roleLabel: member.roleLabel ?? 'Staff',
+    isOwner: false,
+    checkedInAt: member.checkedInAt,
+  }
+}
+
+async function fetchEventTeam(eventId: string): Promise<EventTeamMember[]> {
+  try {
+    const page = await apiRequest<BackendStaffList>(
+      `/events/${eventId}/staff?limit=100`,
+    )
+    return page.items.map(toTeamMember)
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 401 || error.status === 403 || error.status === 404)
+    ) {
+      return []
+    }
+    throw error
   }
 }
 
@@ -153,18 +201,22 @@ export async function getBackendEvent(slugOrId: string): Promise<EventDetail> {
     }
   }
   const registration = personal.registrations.find((item) => item.eventId === event.id)
-  const plan = activeRegistration(registration) && event.status === 'PUBLISHED'
+  const active = registration && activeRegistration(registration) ? registration : null
+  const plan = active && event.status === 'PUBLISHED'
     ? await apiRequest<BackendPlan>(`/users/me/agenda-selections?eventId=${event.id}`)
     : null
   const tracks = new Map(event.agenda.flatMap((item) => item.track ? [[item.track.id, item.track] as const] : []))
+  const team = await fetchEventTeam(event.id)
   return {
     ...toUserEvent(event, personal),
     agenda: event.agenda,
     perks: event.perks,
     tracks: [...tracks.values()],
-    team: [],
+    team,
     selectedAgendaItemIds: plan ? selectedIds(plan) : [],
-    registrationId: activeRegistration(registration) ? registration?.id ?? null : null,
+    registrationId: active?.id ?? null,
+    myPassCode: active?.passCode ?? null,
+    myCheckedInAt: active?.checkedInAt ?? null,
   }
 }
 

@@ -19,7 +19,7 @@ import {
   getEventBySlug,
   listEventTasks,
 } from '@/shared/api/events'
-import { resetMockDb } from '@/shared/api/mock-db'
+import { readMockDb, resetMockDb, writeMockDb } from '@/shared/api/mock-db'
 import {
   getFolderWithNotes,
   listNoteFolders,
@@ -205,6 +205,16 @@ describe('DT Events prototype flows', () => {
   })
 
   it('renders Attendance console with 1-tap staff self check-in and QR scanner sheet', async () => {
+    // The staff endpoint exposes no pass code; mirror that in the seed so the
+    // record subtitle must not render a dangling separator.
+    const seeded = await getEventAttendance('telekom-dev-day')
+    const seededDb = readMockDb()
+    const seededRecords = seededDb.attendance?.[seeded.eventId] ?? []
+    const lea = seededRecords.find((record) => record.name === 'Lea S.')
+    expect(lea).toBeDefined()
+    lea!.passCode = ''
+    writeMockDb(seededDb)
+
     renderWithProviders(
       <Routes>
         <Route
@@ -217,11 +227,18 @@ describe('DT Events prototype flows', () => {
 
     expect(await screen.findByText('Jonas Lindner')).toBeInTheDocument()
     expect(screen.getByText('Lea S.')).toBeInTheDocument()
+    expect(screen.getByText('Staff · Catering')).toBeInTheDocument()
+
+    // Check-in controls keep the 44px minimum tap target.
+    expect(
+      screen.getAllByRole('button', { name: 'Check in' })[0],
+    ).toHaveClass('min-h-11')
 
     // 1-tap staff self check-in toggle (initially on-site -> Leave site -> I'm on-site)
     const leaveSiteBtn = await screen.findByRole('button', {
       name: 'Leave site',
     })
+    expect(leaveSiteBtn).toHaveClass('min-h-11')
     fireEvent.click(leaveSiteBtn)
 
     const imOnSiteBtn = await screen.findByRole('button', {
@@ -242,9 +259,50 @@ describe('DT Events prototype flows', () => {
     fireEvent.change(passInput, { target: { value: 'DT-DEV-1003' } })
     fireEvent.click(screen.getByRole('button', { name: 'Verify & check in' }))
 
+    const confirmation = await screen.findByText(
+      'Last check-in: Jonas Lindner',
+    )
+    expect(confirmation).toBeInTheDocument()
+
+    // The confirmation card announces the successful scan to screen readers.
+    const statusRegion = confirmation.closest('[role="status"]')
+    expect(statusRegion).not.toBeNull()
+    expect(statusRegion).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('shows an error toast instead of a check-in confirmation when a row action fails', async () => {
+    const seeded = await getEventAttendance('telekom-dev-day')
+    const seededDb = readMockDb()
+    // Point every waiting staff row at a user that is not on the team, so the
+    // next staff check-in is rejected by the API.
+    const waitingStaff = (seededDb.attendance?.[seeded.eventId] ?? []).filter(
+      (record) => record.role === 'STAFF' && !record.checkedInAt,
+    )
+    expect(waitingStaff.length).toBeGreaterThan(0)
+    for (const member of waitingStaff) {
+      member.userId = 'user-not-on-team'
+    }
+    writeMockDb(seededDb)
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/organizer/events/:slug/attendance"
+          element={<OrganizerAttendancePage />}
+        />
+      </Routes>,
+      ['/organizer/events/telekom-dev-day/attendance'],
+    )
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Staff' }))
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Check in' }))[0],
+    )
+
     expect(
-      await screen.findByText('Last check-in: Jonas Lindner'),
+      await screen.findByText('Team member not found.'),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/Last check-in:/)).not.toBeInTheDocument()
   })
 
   it('persists reordered note folders and notes', async () => {

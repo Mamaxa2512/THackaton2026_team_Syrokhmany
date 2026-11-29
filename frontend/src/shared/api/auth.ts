@@ -2,7 +2,6 @@ import type { Language, User } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
-import { apiMessages } from '@/shared/i18n/api'
 import { getUserTimezone } from '@/shared/lib/date'
 
 export interface VerificationCodeResponse {
@@ -19,6 +18,26 @@ export interface ProfileUpdatePayload {
   avatarUrl?: string | null
   locale?: Language
   showNameToAttendees?: boolean
+  timezone?: string
+  notificationsEnabled?: boolean
+}
+
+interface ProfileUpdateBody {
+  name?: string
+  locale?: Language
+  timezone?: string
+  notificationsEnabled?: boolean
+}
+
+function toProfileUpdateBody(payload: ProfileUpdatePayload): ProfileUpdateBody {
+  const body: ProfileUpdateBody = {}
+  if (payload.name !== undefined) body.name = payload.name
+  if (payload.locale !== undefined) body.locale = payload.locale
+  if (payload.timezone !== undefined) body.timezone = payload.timezone
+  if (payload.notificationsEnabled !== undefined) {
+    body.notificationsEnabled = payload.notificationsEnabled
+  }
+  return body
 }
 
 export async function getCurrentUser(): Promise<User | null> {
@@ -178,5 +197,8 @@ export async function updateProfile(
     return db.currentUser
   }
 
-  throw new ApiError(501, 'PROFILE_UPDATE_UNAVAILABLE', apiMessages.profileUnavailable)
+  return apiRequest<User>('/users/me', {
+    method: 'PATCH',
+    body: toProfileUpdateBody(payload),
+  })
 }

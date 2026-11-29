@@ -11,10 +11,11 @@ import type {
   TaskStatus,
   TaskStickerColor,
   UserEventItem,
+  VenueRating,
 } from '@/entities/domain'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
-import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
+import { readMockDb, writeMockDb, type MockDatabase } from '@/shared/api/mock-db'
 import { allPages, getBackendEvent, listBackendEvents, resolveEventId } from '@/shared/api/backend-events'
 import { getUserTimezone } from '@/shared/lib/date'
 
@@ -51,6 +52,115 @@ export interface SendNotificationPayload {
   email: boolean
   webPush: boolean
   message: string
+}
+
+interface BackendEventNotification {
+  id: string
+  sentAt: string
+  recipientCount: number
+}
+
+interface BackendFeedbackSessionRating {
+  agendaItemId: string
+  rating: number
+}
+
+interface BackendEventFeedback {
+  id: string
+  eventId: string
+  userId: string
+  overallRating: number
+  venueRating: number | null
+  sessionRatings: BackendFeedbackSessionRating[]
+  comment: string
+  submittedAt: string
+}
+
+function toVenueRatingScore(rating: VenueRating | null): number | null {
+  switch (rating) {
+    case 'GOOD':
+      return 5
+    case 'OK':
+      return 3
+    case 'POOR':
+      return 1
+    default:
+      return null
+  }
+}
+
+function fromVenueRatingScore(score: number | null): VenueRating | null {
+  if (score === null) return null
+  if (score >= 4) return 'GOOD'
+  if (score === 3) return 'OK'
+  return 'POOR'
+}
+
+export interface EventStaffMember {
+  id: string
+  eventId: string
+  userId: string
+  name: string
+  email: string
+  roleLabel: string
+  checkedInAt: string | null
+}
+
+export interface EventStaffList {
+  items: EventStaffMember[]
+  total: number
+  checkedInCount: number
+}
+
+export interface EventStaffCreatePayload {
+  email: string
+  roleLabel: string
+}
+
+export interface EventStaffUpdatePayload {
+  checkedIn?: boolean
+  roleLabel?: string
+}
+
+function toEventTeamMember(member: EventStaffMember): EventTeamMember {
+  return {
+    id: member.id,
+    userId: member.userId,
+    name: member.name,
+    email: member.email,
+    roleLabel: member.roleLabel,
+    isOwner: false,
+    checkedInAt: member.checkedInAt,
+  }
+}
+
+function toMockStaffMember(
+  member: EventTeamMember,
+  eventId: string,
+): EventStaffMember {
+  return {
+    id: member.id,
+    eventId,
+    userId: member.userId,
+    name: member.name,
+    email: member.email,
+    roleLabel: member.roleLabel,
+    checkedInAt: member.checkedInAt ?? null,
+  }
+}
+
+function syncMockAttendanceStaffRecord(
+  db: MockDatabase,
+  eventId: string,
+  userId: string,
+  checkedInAt: string | null,
+): void {
+  const record = db.attendance[eventId]?.find(
+    (item) => item.role === 'STAFF' && item.userId === userId,
+  )
+  if (!record) return
+  record.checkedInAt = checkedInAt
+  record.status = checkedInAt ? 'ATTENDED' : 'CONFIRMED'
 }
 
 function slugify(value: string): string {
@@ -495,6 +605,202 @@ export async function updateEventTask(
   })
 }
 
+export async function getEventStaff(
+  eventId: string,
+): Promise<EventStaffList> {
+  if (USE_MOCK_API) {
+    await mockDelay()
+    const db = readMockDb()
+    const event = db.events.find((e) => e.id === eventId || e.slug === eventId)
+    if (!event) {
+      throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    }
+    const items = event.team.map((member) => toMockStaffMember(member, event.id))
+    return {
+      items,
+      total: items.length,
+      checkedInCount: items.filter((item) => item.checkedInAt !== null).length,
+    }
+  }
+
+  const id = await resolveEventId(eventId)
+  return apiRequest<EventStaffList>(`/events/${id}/staff?limit=100`)
+}
+
+export async function checkInSelfAsStaff(
+  eventId: string,
+): Promise<EventStaffMember> {
+  if (USE_MOCK_API) {
+    await mockDelay(140)
+    const db = readMockDb()
+    const event = db.events.find((e) => e.id === eventId || e.slug === eventId)
+    if (!event) {
+      throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    }
+    const member = event.team.find((m) => m.userId === db.currentUser?.id)
+    if (!member) {
+      throw new ApiError(
+        404,
+        'STAFF_NOT_FOUND',
+        'You are not on this event team.',
+      )
+    }
+    if (!member.checkedInAt) {
+      member.checkedInAt = new Date().toISOString()
+      event.myCheckedInAt = member.checkedInAt
+    }
+    syncMockAttendanceStaffRecord(db, event.id, member.userId, member.checkedInAt)
+    writeMockDb(db)
+    return toMockStaffMember(member, event.id)
+  }
+
+  const id = await resolveEventId(eventId)
+  return apiRequest<EventStaffMember>(`/events/${id}/staff/me/check-in`, {
+    method: 'PUT',
+  })
+}
+
+export async function checkOutSelfAsStaff(eventId: string): Promise<void> {
+  if (USE_MOCK_API) {
+    await mockDelay(120)
+    const db = readMockDb()
+    const event = db.events.find((e) => e.id === eventId || e.slug === eventId)
+    if (!event) {
+      throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    }
+    const member = event.team.find((m) => m.userId === db.currentUser?.id)
+    if (!member) {
+      throw new ApiError(
+        404,
+        'STAFF_NOT_FOUND',
+        'You are not on this event team.',
+      )
+    }
+    member.checkedInAt = null
+    event.myCheckedInAt = null
+    syncMockAttendanceStaffRecord(db, event.id, member.userId, null)
+    writeMockDb(db)
+    return
+  }
+
+  const id = await resolveEventId(eventId)
+  await apiRequest<void>(`/events/${id}/staff/me/check-in`, {
+    method: 'DELETE',
+  })
+}
+
+export async function assignEventStaff(
+  eventId: string,
+  payload: EventStaffCreatePayload,
+): Promise<EventStaffMember> {
+  if (USE_MOCK_API) {
+    await mockDelay(160)
+    const db = readMockDb()
+    const event = db.events.find((e) => e.id === eventId || e.slug === eventId)
+    if (!event) {
+      throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    }
+    const normalized = payload.email.trim().toLowerCase()
+    const displayName = normalized
+      .split('@')[0]
+      .split(/[._-]/)
+      .filter(Boolean)
+      .map((part) => part[0].toUpperCase() + part.slice(1))
+      .join(' ')
+
+    const member: EventTeamMember = {
+      id: `tm-${Date.now()}`,
+      userId: `user-${Date.now()}`,
+      name: displayName || normalized,
+      email: normalized,
+      roleLabel: payload.roleLabel,
+      isOwner: false,
+    }
+    event.team.push(member)
+    writeMockDb(db)
+    return toMockStaffMember(member, event.id)
+  }
+
+  const id = await resolveEventId(eventId)
+  return apiRequest<EventStaffMember>(`/events/${id}/staff`, {
+    method: 'POST',
+    body: { email: payload.email, roleLabel: payload.roleLabel },
+  })
+}
+
+export async function updateEventStaff(
+  eventId: string,
+  userId: string,
+  payload: EventStaffUpdatePayload,
+): Promise<EventStaffMember> {
+  if (USE_MOCK_API) {
+    await mockDelay(120)
+    const db = readMockDb()
+    const event = db.events.find((e) => e.id === eventId || e.slug === eventId)
+    if (!event) {
+      throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    }
+    const member = event.team.find(
+      (m) => m.userId === userId || m.id === userId,
+    )
+    if (!member) {
+      throw new ApiError(404, 'STAFF_NOT_FOUND', 'Team member not found.')
+    }
+    if (payload.roleLabel !== undefined) {
+      member.roleLabel = payload.roleLabel
+    }
+    if (payload.checkedIn !== undefined) {
+      member.checkedInAt = payload.checkedIn
+        ? (member.checkedInAt ?? new Date().toISOString())
+        : null
+      syncMockAttendanceStaffRecord(
+        db,
+        event.id,
+        member.userId,
+        member.checkedInAt,
+      )
+    }
+    writeMockDb(db)
+    return toMockStaffMember(member, event.id)
+  }
+
+  const id = await resolveEventId(eventId)
+  const body: EventStaffUpdatePayload = {}
+  if (payload.checkedIn !== undefined) body.checkedIn = payload.checkedIn
+  if (payload.roleLabel !== undefined) body.roleLabel = payload.roleLabel
+  return apiRequest<EventStaffMember>(
+    `/events/${id}/staff/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body,
+    },
+  )
+}
+
+export async function removeEventStaff(
+  eventId: string,
+  userId: string,
+): Promise<void> {
+  if (USE_MOCK_API) {
+    await mockDelay(120)
+    const db = readMockDb()
+    const event = db.events.find((e) => e.id === eventId || e.slug === eventId)
+    if (!event) {
+      throw new ApiError(404, 'EVENT_NOT_FOUND', 'Event not found.')
+    }
+    event.team = event.team.filter(
+      (member) => member.userId !== userId && member.id !== userId,
+    )
+    writeMockDb(db)
+    return
+  }
+
+  const id = await resolveEventId(eventId)
+  await apiRequest<void>(`/events/${id}/staff/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  })
+}
+
 export async function inviteTeammate(
   eventId: string,
   email: string,
@@ -528,10 +834,12 @@ export async function inviteTeammate(
     return member
   }
 
-  return apiRequest<EventTeamMember>(`/events/${eventId}/staff`, {
+  const id = await resolveEventId(eventId)
+  const member = await apiRequest<EventStaffMember>(`/events/${id}/staff`, {
     method: 'POST',
-    body: { email, role: roleLabel },
+    body: { email, roleLabel },
   })
+  return toEventTeamMember(member)
 }
 
 export async function sendEventNotification(
@@ -567,13 +875,21 @@ export async function sendEventNotification(
     return { deliveredTo: deliveredTo ?? 0 }
   }
 
-  return apiRequest<{ deliveredTo: number }>(
-    `/events/${eventId}/notifications`,
+  const id = await resolveEventId(eventId)
+  const response = await apiRequest<BackendEventNotification>(
+    `/events/${encodeURIComponent(id)}/notifications`,
     {
       method: 'POST',
-      body: payload,
+      body: {
+        audience: payload.audience,
+        channel: 'ANNOUNCEMENT',
+        body: payload.message.trim(),
+        sendEmail: payload.email,
+        sendWebPush: payload.webPush,
+      },
     },
   )
+  return { deliveredTo: response.recipientCount }
 }
 
 export async function submitEventFeedback(
@@ -602,8 +918,30 @@ export async function submitEventFeedback(
     return record
   }
 
-  return apiRequest<EventFeedbackRecord>(`/events/${eventId}/feedback`, {
-    method: 'POST',
-    body: payload,
-  })
+  const id = await resolveEventId(eventId)
+  const response = await apiRequest<BackendEventFeedback>(
+    `/events/${encodeURIComponent(id)}/feedback/me`,
+    {
+      method: 'PUT',
+      body: {
+        overallRating: payload.overallRating,
+        venueRating: toVenueRatingScore(payload.venueRating),
+        sessionRatings: Object.entries(payload.sessionRatings).map(
+          ([agendaItemId, rating]) => ({ agendaItemId, rating }),
+        ),
+        comment: payload.comment,
+      },
+    },
+  )
+  return {
+    id: response.id,
+    eventId: response.eventId,
+    overallRating: response.overallRating,
+    venueRating: fromVenueRatingScore(response.venueRating),
+    sessionRatings: Object.fromEntries(
+      response.sessionRatings.map((item) => [item.agendaItemId, item.rating]),
+    ),
+    comment: response.comment,
+    submittedAt: response.submittedAt,
+  }
 }
