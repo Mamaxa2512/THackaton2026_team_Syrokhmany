@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#f5f3f5" />
+    <title>DT Events — Visual redesign</title>
+    <link rel="stylesheet" href="/prototype.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#screen-content">Skip to prototype screen</a>
+    <header class="studio-bar">
+      <a class="studio-brand" href="#home" data-screen="home" aria-label="DT Events design prototype">
+        <span class="brand-glyph" aria-hidden="true">T</span>
+        <span class="studio-brand-copy">
+          <strong>telekom<span> events</span></strong>
+          <small>Product concept · 2026</small>
+        </span>
+      </a>
+      <div class="studio-title">
+        <span class="eyebrow">VISUAL REDESIGN</span>
+        <h1>Every moment, in one place.</h1>
+      </div>
+      <div class="studio-controls" aria-label="Prototype controls">
+        <label class="control-field">
+          <span>Screen</span>
+          <select id="screen-select" aria-label="Choose a screen"></select>
+        </label>
+        <label class="control-field state-control">
+          <span>State</span>
+          <select id="state-select" aria-label="Preview a screen state"></select>
+        </label>
+        <button class="icon-button viewport-button" id="viewport-toggle" type="button" aria-label="Switch to mobile preview" title="Switch viewport">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.75" width="12" height="18.5" rx="2.5"></rect><path d="M10 18.5h4"></path></svg>
+        </button>
+        <button class="gallery-button" id="gallery-open" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg>
+          <span>All screens</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="prototype-stage">
+      <div class="stage-caption">
+        <span><i class="live-dot" aria-hidden="true"></i> INTERACTIVE PROTOTYPE</span>
+        <span class="stage-caption-note">Select a screen or follow the flows inside the app</span>
+      </div>
+      <section class="app-preview" id="app-preview" data-viewport="desktop" aria-label="Deutsche Telekom Events app preview">
+        <aside class="app-sidebar" aria-label="Screen navigation">
+          <div class="sidebar-event">
+            <div class="event-monogram" aria-hidden="true">T</div>
+            <div>
+              <span class="sidebar-kicker">DEMO SPACE</span>
+              <strong>Tech Forum</strong>
+            </div>
+            <button class="more-button" type="button" aria-label="Event options" data-action="event-options">···</button>
+          </div>
+          <div id="sidebar-navigation"></div>
+          <div class="sidebar-bottom">
+            <div class="sidebar-user">
+              <div class="avatar avatar-small">AM</div>
+              <div class="sidebar-user-copy"><strong>Alex Morgan</strong><span>Attendee</span></div>
+              <button class="more-button" type="button" aria-label="Open profile" data-screen="profile">···</button>
+            </div>
+          </div>
+        </aside>
+
+        <div class="app-main">
+          <div class="app-topbar">
+            <div class="breadcrumbs" id="breadcrumbs" aria-label="Breadcrumb"></div>
+            <div class="topbar-actions">
+              <button class="topbar-date" type="button" data-screen="schedule">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+                <span id="event-date-label"></span>
+              </button>
+              <button class="notification-button" type="button" aria-label="Open event updates" data-screen="updates">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"></path></svg>
+                <i class="notification-indicator" aria-hidden="true"></i>
+              </button>
+              <button class="avatar avatar-top" type="button" aria-label="Open profile" data-screen="profile">AM</button>
+            </div>
+          </div>
+
+          <section class="screen-content" id="screen-content" tabindex="-1" aria-live="polite" aria-busy="false"></section>
+          <nav class="mobile-tabbar" id="mobile-tabbar" aria-label="Primary navigation"></nav>
+        </div>
+      </section>
+      <p class="prototype-note"><span class="note-spark">✦</span> A visual concept only. Sample content and actions stay inside this prototype.</p>
+    </main>
+
+    <div id="overlay-root"></div>
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <script type="module" src="/prototype.js"></script>
+  </body>
+</html>

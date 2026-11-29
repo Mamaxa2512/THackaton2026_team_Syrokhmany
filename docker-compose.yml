@@ -65,8 +65,8 @@ services:
       # Mailpit listens on 1025 inside the compose network; a host SMTP_PORT
       # override only changes the published port.
       SMTP_PORT: 1025
-      # The web container is the public origin, so OriginCheckMiddleware sees it.
-      APP_URL: http://localhost:${WEB_PORT:-8080}
+      # Use the web origin by default; local LAN development may override it.
+      APP_URL: ${API_APP_URL:-http://localhost:${WEB_PORT:-8080}}
     ports:
       # Loopback only: Caddy is the sole external entry point.
       - "127.0.0.1:${API_PORT:-8000}:8000"

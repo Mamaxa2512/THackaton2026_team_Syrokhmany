@@ -45,13 +45,7 @@ export function ScreenLayout({
   }, [])
 
   return (
-    <div className="flex min-h-dvh flex-col text-foreground">
-      <div className="mx-auto w-full max-w-[430px] md:max-w-3xl">
-        {headerVariant !== 'none' && (
-          <Header variant={headerVariant} title={title} onBack={onBack} />
-        )}
-      </div>
-
+    <div className={cn('flex min-h-dvh flex-col text-foreground', tabRole && 'md:flex-row')}>
       {tabRole && (
         <TabBar
           role={tabRole}
@@ -61,30 +55,38 @@ export function ScreenLayout({
         />
       )}
 
-      {!isOnline && (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-2 bg-amber-100/90 px-4 py-1.5 text-xs font-medium text-amber-950 backdrop-blur"
-        >
-          <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>You are offline — showing cached data.</span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="mx-auto w-full max-w-[430px] md:mx-0 md:max-w-none">
+          {headerVariant !== 'none' && (
+            <Header variant={headerVariant} title={title} onBack={onBack} />
+          )}
         </div>
-      )}
 
-      <main
-        className={cn(
-          'mx-auto flex w-full max-w-[430px] flex-1 flex-col md:max-w-3xl',
-          !noHorizontalPadding && 'px-4',
-          tabRole ? (bottomAction ? 'pb-44 md:pb-12' : 'pb-28 md:pb-12') : 'pb-10',
-          contentClassName,
+        {!isOnline && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 bg-amber-100/90 px-4 py-1.5 text-xs font-medium text-amber-950 backdrop-blur"
+          >
+            <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>You are offline — showing cached data.</span>
+          </div>
         )}
-      >
-        {children}
 
-        {bottomAction && (
-          <div className="mt-auto hidden pt-6 md:block">{bottomAction}</div>
-        )}
-      </main>
+        <main
+          className={cn(
+            'mx-auto flex w-full max-w-[430px] flex-1 flex-col md:mx-0 md:max-w-none',
+            !noHorizontalPadding && 'px-4 md:px-8 lg:px-10 xl:px-12',
+            tabRole ? (bottomAction ? 'pb-44 md:pb-12' : 'pb-28 md:pb-12') : 'pb-10',
+            contentClassName,
+          )}
+        >
+          {children}
+
+          {bottomAction && (
+            <div className="mt-auto hidden pt-6 md:block">{bottomAction}</div>
+          )}
+        </main>
+      </div>
 
       {bottomAction && (
         <div
