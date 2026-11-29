@@ -9,9 +9,6 @@ const useHttps = process.env.VITE_HTTPS === 'true'
 
 // https://vite.dev/config/
 export default defineConfig({
-  devtools: {
-    apply: 'serve',
-  },
   server: {
     proxy: {
       '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
