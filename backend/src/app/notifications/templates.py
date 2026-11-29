@@ -72,6 +72,7 @@ _STRINGS: dict[Language, dict[str, str]] = {
         "push_reminder_body": "{title} starts at {time}.",
         "push_change_title": "Schedule change: {title}",
         "push_change_body": "Updated: {range}",
+        "announcement_subject": "Update from {event}: {title}",
         "footer": "Digital Event Experience",
     },
     Language.SK: {
@@ -95,6 +96,7 @@ _STRINGS: dict[Language, dict[str, str]] = {
         "push_reminder_body": "{title} sa začína o {time}.",
         "push_change_title": "Zmena programu: {title}",
         "push_change_body": "Aktualizované: {range}",
+        "announcement_subject": "Aktualita z podujatia {event}: {title}",
         "footer": "Digital Event Experience",
     },
     Language.RU: {
@@ -118,6 +120,7 @@ _STRINGS: dict[Language, dict[str, str]] = {
         "push_reminder_body": "{title} начинается в {time}.",
         "push_change_title": "Изменение программы: {title}",
         "push_change_body": "Обновлено: {range}",
+        "announcement_subject": "Новости мероприятия {event}: {title}",
         "footer": "Digital Event Experience",
     },
 }
@@ -447,6 +450,42 @@ def render_day_digest(
                 escape(_t(locale, "digest_times").format(timezone=recipient.timezone or "UTC")),
                 escape(_t(locale, "digest_attached")),
                 f'<a href="{escape(url, quote=True)}">{escape(_t(locale, "open_event"))}</a>',
+            ]
+        ),
+        footer=_t(locale, "footer"),
+    )
+    return EmailContent(subject=subject, text_body="\n".join(lines), html_body=html_body)
+
+
+def render_announcement(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    *,
+    title: str,
+    body: str,
+    app_url: str,
+) -> EmailContent:
+    """Render one organizer broadcast for a recipient in their locale."""
+    locale = normalize_locale(recipient.locale)
+    name = _display_name(recipient)
+    url = _event_url(app_url, event.slug)
+    open_event = _t(locale, "open_event")
+
+    subject = _t(locale, "announcement_subject").format(event=event.title, title=title)
+    lines = [
+        _t(locale, "greeting").format(name=name),
+        "",
+        body,
+        "",
+        f"{open_event}: {url}",
+    ]
+    html_body = _document_html(
+        title,
+        _paragraphs_html(
+            [
+                escape(_t(locale, "greeting").format(name=name)),
+                escape(body).replace("\n", "<br>"),
+                f'<a href="{escape(url, quote=True)}">{escape(open_event)}</a>',
             ]
         ),
         footer=_t(locale, "footer"),

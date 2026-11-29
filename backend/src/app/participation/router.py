@@ -1,4 +1,4 @@
-"""HTTP endpoints for registration cancellation and the personal plan."""
+"""HTTP endpoints for registration cancellation, attendance and the plan."""
 
 from typing import Annotated
 from uuid import UUID
@@ -6,12 +6,16 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 
 from app.auth.dependencies import CurrentUserDep
-from app.core.dependencies import SettingsDep
-from app.organizers.dependencies import EventStaffDep
+from app.core.dependencies import ClockDep, SettingsDep
+from app.events.dependencies import EventAccessDep
 from app.participation.dependencies import ParticipationServiceDep
 from app.participation.schemas import (
     AgendaPlanRead,
     AgendaSelectionRead,
+    CheckInRead,
+    CheckInRequest,
+    EventFeedbackRead,
+    FeedbackSubmit,
     MyRegistrationList,
     RegistrationAttendeeList,
 )
@@ -63,15 +67,71 @@ async def my_registrations(
 async def list_event_attendees(
     event_id: UUID,
     participation_service: ParticipationServiceDep,
-    staff: EventStaffDep,
+    access: EventAccessDep,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> RegistrationAttendeeList:
-    """Return the attendees of a single event; only its staff may call this."""
+    """Return the attendees of a single event; only its team and staff may call this."""
     return await participation_service.list_event_attendees(
         event_id,
         limit=limit,
         offset=offset,
+    )
+
+
+@registration_router.post(
+    "/{event_id}/check-in",
+    response_model=CheckInRead,
+    tags=["attendance"],
+    summary="Check in an attendee by pass code or registration id",
+)
+async def check_in(
+    event_id: UUID,
+    payload: CheckInRequest,
+    participation_service: ParticipationServiceDep,
+    access: EventAccessDep,
+    clock: ClockDep,
+) -> CheckInRead:
+    """Check the attendee in, or report the original check-in if already done."""
+    return await participation_service.check_in(event_id, payload, clock.now())
+
+
+@registration_router.delete(
+    "/{event_id}/registrations/{registration_id}/check-in",
+    status_code=204,
+    tags=["attendance"],
+    summary="Undo an attendee check-in",
+)
+async def undo_check_in(
+    event_id: UUID,
+    registration_id: UUID,
+    participation_service: ParticipationServiceDep,
+    access: EventAccessDep,
+) -> Response:
+    """Clear the check-in and restore the registration to CONFIRMED."""
+    await participation_service.undo_check_in(event_id, registration_id)
+    return Response(status_code=204)
+
+
+@registration_router.put(
+    "/{event_id}/feedback/me",
+    response_model=EventFeedbackRead,
+    tags=["feedback"],
+    summary="Submit or replace the current user's post-event feedback",
+)
+async def submit_feedback(
+    event_id: UUID,
+    payload: FeedbackSubmit,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    clock: ClockDep,
+) -> EventFeedbackRead:
+    """Upsert the attendee's feedback once the event has ended."""
+    return await participation_service.submit_feedback(
+        event_id,
+        user.id,
+        payload,
+        clock.now(),
     )
 
 

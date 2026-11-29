@@ -1,23 +1,28 @@
-"""HTTP endpoints for the current user's devices: Web Push subscriptions."""
+"""HTTP endpoints for the current user's profile and devices."""
 
-from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from app.auth.dependencies import CurrentUserDep
-from app.core.dependencies import ClockDep, SessionDep
-from app.users.schemas import PushSubscriptionCreate, PushSubscriptionRead
-from app.users.service import UserService
+from app.core.dependencies import ClockDep
+from app.users.dependencies import UserServiceDep
+from app.users.schemas import PushSubscriptionCreate, PushSubscriptionRead, UserRead, UserUpdate
 
 router = APIRouter()
 
 
-def get_user_service(session: SessionDep) -> UserService:
-    return UserService(session)
-
-
-UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+@router.patch(
+    "/users/me",
+    response_model=UserRead,
+    summary="Update the current user's profile",
+)
+async def update_current_user(
+    payload: UserUpdate,
+    user: CurrentUserDep,
+    user_service: UserServiceDep,
+) -> UserRead:
+    return await user_service.update_profile(user.id, payload)
 
 
 @router.post(

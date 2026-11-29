@@ -104,7 +104,9 @@ async def create_event_staff(
     user: User,
     *,
     role: EventRole = EventRole.STAFF,
+    role_label: str | None = None,
     since: datetime | None = None,
+    checked_in_at: datetime | None = None,
 ) -> EventStaff:
     return await create(
         session,
@@ -112,7 +114,9 @@ async def create_event_staff(
         event_id=event.id,
         user_id=user.id,
         role=role,
+        role_label=role_label,
         since=since or datetime.now(UTC),
+        checked_in_at=checked_in_at,
     )
 
 

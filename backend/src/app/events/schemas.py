@@ -47,6 +47,23 @@ class VenueList(CamelModel):
     offset: int
 
 
+class RoomRead(CamelModel):
+    id: UUID
+    name: str
+    floor: str | None
+    capacity: int | None
+    map_x: float | None
+    map_y: float | None
+
+
+class RoomCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    floor: str | None = Field(default=None, max_length=50)
+    capacity: int | None = Field(default=None, ge=0)
+    map_x: float | None = None
+    map_y: float | None = None
+
+
 class EventSummary(CamelModel):
     id: UUID
     slug: str

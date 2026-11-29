@@ -9,9 +9,9 @@ from slugify import slugify
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import Conflict, Forbidden, NotFound, Validation
 from app.events.enums import EventStatus, EventType, EventVisibility
-from app.events.models import Event, EventPerk, Venue
+from app.events.models import Event, EventPerk, Room, Venue
 from app.events.repository import EventPerkRepository, EventRepository, VenueRepository
 from app.events.schemas import (
     EventCreate,
@@ -23,17 +23,21 @@ from app.events.schemas import (
     EventSummary,
     EventUpdate,
     PublicEvent,
+    RoomCreate,
+    RoomRead,
     VenueCreate,
     VenueList,
     VenueRead,
 )
-from app.organizers.enums import OrganizerRole
+from app.organizers.enums import EventRole, OrganizerRole
 from app.organizers.schemas import OrganizerSummary
 from app.organizers.service import OrganizerService
 from app.users.schemas import UserRead
 
 MANAGE_ROLES = frozenset({OrganizerRole.OWNER, OrganizerRole.ADMIN, OrganizerRole.MANAGER})
 ALL_ROLES = frozenset(OrganizerRole)
+EVENT_STAFF_ROLES = frozenset({EventRole.LEAD, EventRole.STAFF})
+EVENT_LEAD_ROLES = frozenset({EventRole.LEAD})
 NULLABLE_UPDATE_FIELDS = frozenset({"venue_id"})
 PERK_NULLABLE_UPDATE_FIELDS = frozenset(
     {
@@ -112,6 +116,43 @@ class EventService:
         if event is None:
             raise NotFound("Event not found", code="event_not_found")
         return self._to_summary(event)
+
+    async def get_public_event_summary(self, event_id: UUID) -> EventSummary:
+        """Return an event that the public catalog may show."""
+        event = await self._repository.get_public_event_by_id(event_id)
+        if event is None:
+            raise NotFound("Event not found", code="event_not_found")
+        return self._to_summary(event)
+
+    async def require_event_access(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        lead: bool = False,
+    ) -> EventSummary:
+        """Allow the event's organizer team or a single-event staff assignment.
+
+        `lead` narrows both paths: only the managing organizer roles and an
+        `EventRole.LEAD` assignment count.
+        """
+        event = await self.get_event_summary(event_id)
+        organizer_roles = MANAGE_ROLES if lead else ALL_ROLES
+        try:
+            await self._organizers.require_role(event.organizer.id, user, organizer_roles)
+            return event
+        except Forbidden:
+            pass
+
+        staff_roles = EVENT_LEAD_ROLES if lead else EVENT_STAFF_ROLES
+        try:
+            await self._organizers.require_event_role(event_id, user, staff_roles)
+        except Forbidden as exc:
+            raise Forbidden(
+                "Insufficient event permissions",
+                code="event_access_denied",
+            ) from exc
+        return event
 
     async def ensure_room_in_event(self, event_id: UUID, room_id: UUID) -> None:
         """Reject a room that is missing or belongs to another event's venue."""
@@ -501,3 +542,16 @@ class VenueService:
         except IntegrityError as exc:
             raise Conflict("Venue already exists", code="venue_conflict") from exc
         return VenueRead.model_validate(venue)
+
+    async def create_room(
+        self,
+        venue_id: UUID,
+        payload: RoomCreate,
+        user: UserRead,
+    ) -> RoomRead:
+        self._organizers.require_active(user)
+        if await self._repository.get_venue(venue_id) is None:
+            raise NotFound("Venue not found", code="venue_not_found")
+        room = Room(venue_id=venue_id, **payload.model_dump(exclude_unset=True))
+        await self._repository.add_room(room)
+        return RoomRead.model_validate(room)

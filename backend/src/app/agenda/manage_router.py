@@ -14,6 +14,10 @@ from app.agenda.schemas import (
     SessionUpdate,
     SpeakerAssignment,
     SpeakerAssignmentWrite,
+    SpeakerCreate,
+    SpeakerRead,
+    TrackCreate,
+    TrackRead,
 )
 from app.auth.dependencies import CurrentUserDep
 
@@ -99,6 +103,39 @@ async def delete_agenda_item(
     user: CurrentUserDep,
 ) -> None:
     await agenda_service.delete_agenda_item(event_id, item_id, user)
+
+
+@router.post(
+    "/events/{event_id}/tracks",
+    status_code=201,
+    summary="Create a track of an event",
+)
+async def create_track(
+    event_id: UUID,
+    payload: TrackCreate,
+    response: Response,
+    agenda_service: AgendaServiceDep,
+    user: CurrentUserDep,
+) -> TrackRead:
+    result = await agenda_service.create_track(event_id, payload, user)
+    response.headers["Location"] = f"/api/v1/events/{event_id}/tracks/{result.id}"
+    return result
+
+
+@router.post(
+    "/speakers",
+    status_code=201,
+    summary="Create a speaker",
+)
+async def create_speaker(
+    payload: SpeakerCreate,
+    response: Response,
+    agenda_service: AgendaServiceDep,
+    user: CurrentUserDep,
+) -> SpeakerRead:
+    result = await agenda_service.create_speaker(payload, user)
+    response.headers["Location"] = f"/api/v1/speakers/{result.id}"
+    return result
 
 
 @router.patch(

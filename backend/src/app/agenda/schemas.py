@@ -9,7 +9,7 @@ from pydantic import AwareDatetime, Field, field_validator, model_validator
 from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
 from app.core.enums import Language
 from app.core.schemas import CamelModel
-from app.events.schemas import PublicEvent, ensure_iana_timezone
+from app.events.schemas import PublicEvent, RoomRead, ensure_iana_timezone
 
 
 class TimeSlotRead(CamelModel):
@@ -46,19 +46,15 @@ class TimeSlotUpdate(CamelModel):
         return ensure_iana_timezone(value) if value is not None else None
 
 
-class RoomRead(CamelModel):
-    id: UUID
-    name: str
-    floor: str | None
-    capacity: int | None
-    map_x: float | None
-    map_y: float | None
-
-
 class TrackRead(CamelModel):
     id: UUID
     name: str
     color: str
+
+
+class TrackCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    color: str = Field(default="#3B82F6", pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class SpeakerRead(CamelModel):
@@ -67,6 +63,13 @@ class SpeakerRead(CamelModel):
     bio: str | None
     company: str | None
     links: dict[str, Any] | None
+
+
+class SpeakerCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    bio: str | None = Field(default=None, max_length=10000)
+    company: str | None = Field(default=None, max_length=200)
+    links: dict[str, str] | None = None
 
 
 class SpeakerAssignment(CamelModel):

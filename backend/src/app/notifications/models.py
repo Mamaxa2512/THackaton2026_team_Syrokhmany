@@ -1,4 +1,4 @@
-"""SQLAlchemy models: `ScheduledNotification`."""
+"""SQLAlchemy models: `ScheduledNotification` and `EventAnnouncement`."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -20,7 +21,12 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.notifications.enums import DeliveryChannel, NotificationStatus, NotificationType
+from app.notifications.enums import (
+    AnnouncementAudience,
+    DeliveryChannel,
+    NotificationStatus,
+    NotificationType,
+)
 
 
 class ScheduledNotification(Base):
@@ -84,6 +90,39 @@ class ScheduledNotification(Base):
         nullable=True,
     )
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+
+
+class EventAnnouncement(Base):
+    """One organizer broadcast and its place in the attendee updates feed."""
+
+    __tablename__ = "event_announcements"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    event_id: Mapped[UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"),
+        index=True,
+    )
+    created_by_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    audience: Mapped[AnnouncementAudience] = mapped_column(
+        Enum(
+            AnnouncementAudience,
+            native_enum=False,
+            create_constraint=True,
+            name="announcement_audience",
+        ),
+    )
+    recipient_count: Mapped[int] = mapped_column(Integer)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

@@ -54,7 +54,9 @@ class EventStaff(Base):
     event_id: Mapped[UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[EventRole] = mapped_column(event_role_enum)
+    role_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OrganizerInvitation(Base):

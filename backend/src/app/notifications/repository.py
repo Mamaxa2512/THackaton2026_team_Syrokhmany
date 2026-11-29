@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +15,7 @@ from app.notifications.enums import (
     NotificationStatus,
     NotificationType,
 )
-from app.notifications.models import ScheduledNotification
+from app.notifications.models import EventAnnouncement, ScheduledNotification
 
 
 class NotificationRepository:
@@ -184,3 +184,35 @@ class NotificationRepository:
             )
             .values(channel=channel)
         )
+
+    async def add_announcement(self, announcement: EventAnnouncement) -> EventAnnouncement:
+        self._session.add(announcement)
+        await self._session.flush()
+        return announcement
+
+    async def list_announcements(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> Sequence[EventAnnouncement]:
+        statement = (
+            select(EventAnnouncement)
+            .where(EventAnnouncement.event_id == event_id)
+            .order_by(
+                EventAnnouncement.sent_at.desc(),
+                EventAnnouncement.id.desc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+        return (await self._session.scalars(statement)).all()
+
+    async def count_announcements(self, event_id: UUID) -> int:
+        total = await self._session.scalar(
+            select(func.count())
+            .select_from(EventAnnouncement)
+            .where(EventAnnouncement.event_id == event_id)
+        )
+        return total or 0

@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agenda.enums import AgendaItemType, SpeakerRole
-from app.agenda.models import AgendaItem, Session, SessionSpeaker, TimeSlot
+from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
 from app.agenda.repository import AgendaRepository
 from app.agenda.schemas import (
     AgendaItemCreate,
@@ -15,18 +15,19 @@ from app.agenda.schemas import (
     AgendaItemRead,
     AgendaItemUpdate,
     PublicEventDetail,
-    RoomRead,
     SessionCreate,
     SessionUpdate,
     SpeakerAssignment,
+    SpeakerCreate,
     SpeakerRead,
     TimeSlotRead,
     TimeSlotUpdate,
+    TrackCreate,
     TrackRead,
 )
 from app.core.errors import Conflict, NotFound, Validation
 from app.events.enums import EventStatus
-from app.events.schemas import EventSummary
+from app.events.schemas import EventSummary, RoomRead
 from app.events.service import MANAGE_ROLES, EventService
 from app.organizers.service import OrganizerService
 from app.users.schemas import UserRead
@@ -220,6 +221,27 @@ class AgendaService:
         await self._repository.add_item(item)
         created = await self._managed_item(event_id, item.id)
         return self._to_agenda_item(created)
+
+    async def create_track(
+        self,
+        event_id: UUID,
+        payload: TrackCreate,
+        user: UserRead,
+    ) -> TrackRead:
+        await self._managed_event(event_id, user, editable=True)
+        track = Track(event_id=event_id, name=payload.name, color=payload.color)
+        await self._repository.add_track(track)
+        return TrackRead.model_validate(track)
+
+    async def create_speaker(
+        self,
+        payload: SpeakerCreate,
+        user: UserRead,
+    ) -> SpeakerRead:
+        self._organizers.require_active(user)
+        speaker = Speaker(**payload.model_dump())
+        await self._repository.add_speaker(speaker)
+        return SpeakerRead.model_validate(speaker)
 
     async def update_agenda_item(
         self,

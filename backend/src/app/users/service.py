@@ -10,14 +10,21 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Forbidden, NotFound, Unauthorized
+from app.core.errors import Forbidden, NotFound, Unauthorized, Validation
 from app.core.security import hash_password, password_matches
 from app.users.models import PushSubscription, User, UserStatus
 from app.users.repository import UserRepository
-from app.users.schemas import PushSubscriptionCreate, PushSubscriptionRead, UserRead
+from app.users.schemas import (
+    PushSubscriptionCreate,
+    PushSubscriptionRead,
+    UserRead,
+    UserUpdate,
+)
 
 PUSH_ENDPOINT_MAX_LENGTH = 512
 PUSH_KEY_MAX_LENGTH = 128
+
+NON_NULLABLE_PROFILE_FIELDS = frozenset({"locale", "timezone", "notifications_enabled"})
 
 # A real argon2id hash so an unknown email, a password-less user and a wrong
 # password all pay the same verification cost. It protects no secret.
@@ -128,6 +135,24 @@ class UserService:
         if user is None:
             raise NotFound("User not found", code="user_not_found")
         return UserRead.model_validate(user)
+
+    async def update_profile(self, user_id: UUID, payload: UserUpdate) -> UserRead:
+        """Apply the fields present in the request and return the new profile."""
+        data = payload.model_dump(exclude_unset=True)
+        self._reject_explicit_null(data)
+        user = await self._repository.find_by_id(user_id)
+        if user is None:
+            raise NotFound("User not found", code="user_not_found")
+        for field, value in data.items():
+            setattr(user, field, value)
+        await self._session.flush()
+        return UserRead.model_validate(user)
+
+    @staticmethod
+    def _reject_explicit_null(data: dict[str, object]) -> None:
+        for field, value in data.items():
+            if value is None and field in NON_NULLABLE_PROFILE_FIELDS:
+                raise Validation(f"{field} cannot be null")
 
     async def list_users(self, user_ids: Sequence[UUID]) -> list[UserRead]:
         """Return users by id; missing rows are skipped."""

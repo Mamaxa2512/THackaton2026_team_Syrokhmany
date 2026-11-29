@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import EmailStr, Field
+from pydantic import EmailStr, Field, model_validator
 
 from app.core.schemas import CamelModel
 from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
@@ -50,6 +50,41 @@ class EventStaffRead(CamelModel):
     user_id: UUID
     role: EventRole
     since: datetime
+
+
+class EventStaffMemberRead(CamelModel):
+    id: UUID
+    event_id: UUID
+    user_id: UUID
+    name: str | None
+    email: str
+    role_label: str | None
+    checked_in_at: datetime | None
+
+
+class EventStaffList(CamelModel):
+    items: list[EventStaffMemberRead]
+    total: int
+    checked_in_count: int
+
+
+class EventStaffCreate(CamelModel):
+    email: EmailStr
+    role_label: str = Field(default="Staff", min_length=1, max_length=120)
+
+
+class EventStaffUpdate(CamelModel):
+    checked_in: bool | None = None
+    role_label: str | None = Field(default=None, min_length=1, max_length=120, pattern=r"\S")
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> Self:
+        fields = set(self.model_fields_set)
+        if not {"checked_in", "role_label"} & fields:
+            raise ValueError("At least one of checkedIn or roleLabel is required")
+        if "checked_in" in fields and self.checked_in is None:
+            raise ValueError("checkedIn must be true or false when provided")
+        return self
 
 
 class InvitationCreate(CamelModel):

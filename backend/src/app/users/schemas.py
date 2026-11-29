@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.core.enums import Language
 from app.core.schemas import CamelModel
@@ -19,6 +20,26 @@ class PasswordUpdate(CamelModel):
         min_length=PASSWORD_MIN_LENGTH,
         max_length=PASSWORD_MAX_LENGTH,
     )
+
+
+class UserUpdate(CamelModel):
+    """Body of `PATCH /api/v1/users/me`; every field is optional."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    locale: Language | None = None
+    timezone: str | None = None
+    notifications_enabled: bool | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA zone") from exc
+        return value
 
 
 class UserRead(CamelModel):

@@ -122,6 +122,14 @@ class AgendaRepository:
         self._session.add(item)
         await self._session.flush()
 
+    async def add_track(self, track: Track) -> None:
+        self._session.add(track)
+        await self._session.flush()
+
+    async def add_speaker(self, speaker: Speaker) -> None:
+        self._session.add(speaker)
+        await self._session.flush()
+
     async def delete_item(self, item: AgendaItem) -> None:
         await self._session.delete(item)
 

@@ -46,8 +46,4 @@ def require_event_role(
     return dependency
 
 
-EventStaffDep = Annotated[
-    EventStaffRead,
-    Depends(require_event_role(EventRole.LEAD, EventRole.STAFF)),
-]
 EventLeadDep = Annotated[EventStaffRead, Depends(require_event_role(EventRole.LEAD))]

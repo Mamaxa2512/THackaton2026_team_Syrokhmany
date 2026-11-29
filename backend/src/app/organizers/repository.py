@@ -14,7 +14,10 @@ class OrganizerRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def add(self, record: Organizer | OrganizerMembership | OrganizerInvitation) -> None:
+    async def add(
+        self,
+        record: Organizer | OrganizerMembership | OrganizerInvitation | EventStaff,
+    ) -> None:
         self._session.add(record)
         await self._session.flush()
 
@@ -43,6 +46,46 @@ class OrganizerRepository:
             )
             .execution_options(populate_existing=True)
         )
+
+    async def list_event_staff(
+        self,
+        event_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> list[EventStaff]:
+        return list(
+            await self._session.scalars(
+                select(EventStaff)
+                .where(EventStaff.event_id == event_id)
+                .order_by(EventStaff.since, EventStaff.id)
+                .limit(limit)
+                .offset(offset)
+            )
+        )
+
+    async def count_event_staff(self, event_id: UUID) -> int:
+        return int(
+            await self._session.scalar(
+                select(func.count()).select_from(EventStaff).where(EventStaff.event_id == event_id)
+            )
+            or 0
+        )
+
+    async def count_checked_in_event_staff(self, event_id: UUID) -> int:
+        return int(
+            await self._session.scalar(
+                select(func.count())
+                .select_from(EventStaff)
+                .where(
+                    EventStaff.event_id == event_id,
+                    EventStaff.checked_in_at.is_not(None),
+                )
+            )
+            or 0
+        )
+
+    async def delete_event_staff(self, staff: EventStaff) -> None:
+        await self._session.delete(staff)
 
     async def owner_count(self, organizer_id: UUID) -> int:
         return int(

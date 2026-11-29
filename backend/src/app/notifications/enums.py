@@ -24,3 +24,8 @@ class NotificationStatus(StrEnum):
 class DeliveryChannel(StrEnum):
     PUSH = "PUSH"
     EMAIL = "EMAIL"
+
+
+class AnnouncementAudience(StrEnum):
+    ALL_REGISTERED = "ALL_REGISTERED"
+    SESSION_PLANS = "SESSION_PLANS"

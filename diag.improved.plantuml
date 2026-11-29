@@ -179,6 +179,7 @@ package "Schedule" {
 package "Participation" {
   class EventRegistration {
     - id: UUID
+    - passCode: str <<unique>>
     - status: RegistrationStatus
     - createdAt: datetime
     - checkedInAt: datetime
@@ -186,11 +187,26 @@ package "Participation" {
 
   class EventStaff {
     - role: EventRole
+    - roleLabel: str
     - since: datetime
+    - checkedInAt: datetime
   }
 
   class AgendaSelection {
     - createdAt: datetime
+  }
+
+  class EventFeedback {
+    - id: UUID
+    - overallRating: int
+    - venueRating: int
+    - comment: text
+    - submittedAt: datetime
+  }
+
+  class FeedbackSessionRating {
+    - id: UUID
+    - rating: int
   }
 }
 
@@ -218,6 +234,16 @@ package "Notifications" {
     - channel: DeliveryChannel
     - sentAt: datetime
     - error: str
+    - createdAt: datetime
+  }
+
+  class EventAnnouncement {
+    - id: UUID
+    - title: str
+    - body: text
+    - audience: AnnouncementAudience
+    - recipientCount: int
+    - sentAt: datetime
     - createdAt: datetime
   }
 }
@@ -416,6 +442,11 @@ package "Enums" {
     EMAIL
   }
 
+  enum AnnouncementAudience {
+    ALL_REGISTERED
+    SESSION_PLANS
+  }
+
   enum CalendarProvider {
     GOOGLE
     MICROSOFT
@@ -498,6 +529,11 @@ EventStaff "*" --> "1" User : user
 User "1" --> "*" AgendaSelection : personalPlan
 AgendaSelection "*" --> "1" AgendaItem : item
 
+Event "1" --> "*" EventFeedback : feedback
+EventFeedback "*" --> "1" User : author
+EventFeedback "1" *-- "*" FeedbackSessionRating : ratings
+FeedbackSessionRating "*" --> "1" AgendaItem : item
+
 ' ---------- Operations ----------
 
 Event "1" --> "*" Task : tasks
@@ -511,6 +547,9 @@ User "1" --> "*" ScheduledNotification : receives
 ScheduledNotification "*" --> "0..1" Event : event
 ScheduledNotification "*" --> "0..1" AgendaItem : agendaItem
 ScheduledNotification "*" --> "0..1" Task : task
+
+Event "1" --> "*" EventAnnouncement : announcements
+EventAnnouncement "*" --> "1" User : createdBy
 
 ' ---------- Calendars ----------
 
@@ -550,8 +589,11 @@ legend bottom
   UNIQUE(authSession.tokenHash) · UNIQUE(pushSubscription.endpoint) ·
   UNIQUE(notification.dedupeKey) ·
   UNIQUE(organizerMembership.organizer, user) ·
+  UNIQUE(eventRegistration.passCode) ·
   UNIQUE(eventStaff.event, user) ·
   UNIQUE(registration.event, user) ·
+  UNIQUE(eventFeedback.event, user) ·
+  UNIQUE(feedbackSessionRating.feedback, agendaItem) ·
   UNIQUE(agendaSelection.user, agendaItem) ·
   UNIQUE(calendarConnection.user, provider, providerAccountId) ·
   UNIQUE(calendarEventLink.connection, agendaItem) ·

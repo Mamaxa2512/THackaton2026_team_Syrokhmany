@@ -109,6 +109,18 @@ class EventRepository:
         )
         return await self._session.scalar(statement)
 
+    async def get_public_event_by_id(self, event_id: UUID) -> Event | None:
+        statement = (
+            select(Event)
+            .options(selectinload(Event.organizer), selectinload(Event.venue))
+            .where(
+                Event.id == event_id,
+                Event.status == EventStatus.PUBLISHED,
+                Event.visibility == EventVisibility.PUBLIC,
+            )
+        )
+        return await self._session.scalar(statement)
+
     async def list_active_perks(self, event_id: UUID) -> Sequence[EventPerk]:
         statement = (
             select(EventPerk)
@@ -255,4 +267,8 @@ class VenueRepository:
 
     async def add_venue(self, venue: Venue) -> None:
         self._session.add(venue)
+        await self._session.flush()
+
+    async def add_room(self, room: Room) -> None:
+        self._session.add(room)
         await self._session.flush()

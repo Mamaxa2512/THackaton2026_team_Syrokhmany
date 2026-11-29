@@ -5,13 +5,19 @@ through the agenda service so the dependency direction stays one-way.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.participation.enums import RegistrationStatus
-from app.participation.models import AgendaSelection, EventRegistration
+from app.participation.models import (
+    AgendaSelection,
+    EventFeedback,
+    EventRegistration,
+    FeedbackSessionRating,
+)
 
 ATTENDEE_STATUSES = (
     RegistrationStatus.CONFIRMED,
@@ -106,6 +112,59 @@ class ParticipationRepository:
         ).all()
         return registrations, total or 0
 
+    async def get_registration_by_id(
+        self,
+        *,
+        event_id: UUID,
+        registration_id: UUID,
+    ) -> EventRegistration | None:
+        return await self._session.scalar(
+            select(EventRegistration).where(
+                EventRegistration.event_id == event_id,
+                EventRegistration.id == registration_id,
+            )
+        )
+
+    async def get_registration_by_pass_code(
+        self,
+        *,
+        event_id: UUID,
+        pass_code: str,
+    ) -> EventRegistration | None:
+        return await self._session.scalar(
+            select(EventRegistration).where(
+                EventRegistration.event_id == event_id,
+                EventRegistration.pass_code == pass_code,
+            )
+        )
+
+    async def count_checked_in(self, event_id: UUID) -> int:
+        """Count attendees already checked in, across the whole event."""
+        total = await self._session.scalar(
+            select(func.count())
+            .select_from(EventRegistration)
+            .where(
+                EventRegistration.event_id == event_id,
+                EventRegistration.status.in_(ATTENDEE_STATUSES),
+                EventRegistration.checked_in_at.is_not(None),
+            )
+        )
+        return total or 0
+
+    async def list_user_feedback_event_ids(
+        self,
+        user_id: UUID,
+        event_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        """Return which of these events already have feedback from the user."""
+        if not event_ids:
+            return set()
+        statement = select(EventFeedback.event_id).where(
+            EventFeedback.user_id == user_id,
+            EventFeedback.event_id.in_(event_ids),
+        )
+        return set((await self._session.scalars(statement)).all())
+
     async def list_active_registration_pairs(self) -> Sequence[tuple[UUID, UUID]]:
         """Return every (user_id, event_id) pair that may receive plan mail."""
         statement = (
@@ -142,6 +201,22 @@ class ParticipationRepository:
                         ]
                     ),
                 )
+                .order_by(
+                    EventRegistration.created_at.asc(),
+                    EventRegistration.id.asc(),
+                )
+            )
+        ).all()
+
+    async def list_attendee_user_ids(
+        self,
+        event_id: UUID,
+    ) -> Sequence[UUID]:
+        """Return every user with a registration row for the event, any status."""
+        return (
+            await self._session.scalars(
+                select(EventRegistration.user_id)
+                .where(EventRegistration.event_id == event_id)
                 .order_by(
                     EventRegistration.created_at.asc(),
                     EventRegistration.id.asc(),
@@ -220,3 +295,72 @@ class ParticipationRepository:
             .order_by(AgendaSelection.created_at.asc(), AgendaSelection.id.asc())
         )
         return (await self._session.scalars(statement)).all()
+
+    async def get_feedback(
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+    ) -> EventFeedback | None:
+        return await self._session.scalar(
+            select(EventFeedback).where(
+                EventFeedback.event_id == event_id,
+                EventFeedback.user_id == user_id,
+            )
+        )
+
+    async def create_feedback(
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        overall_rating: int,
+        venue_rating: int | None,
+        comment: str,
+        submitted_at: datetime,
+    ) -> EventFeedback:
+        feedback = EventFeedback(
+            event_id=event_id,
+            user_id=user_id,
+            overall_rating=overall_rating,
+            venue_rating=venue_rating,
+            comment=comment,
+            submitted_at=submitted_at,
+        )
+        self._session.add(feedback)
+        await self._session.flush()
+        return feedback
+
+    async def list_feedback_ratings(
+        self,
+        feedback_id: UUID,
+    ) -> Sequence[FeedbackSessionRating]:
+        statement = (
+            select(FeedbackSessionRating)
+            .where(FeedbackSessionRating.feedback_id == feedback_id)
+            .order_by(FeedbackSessionRating.agenda_item_id.asc())
+        )
+        return (await self._session.scalars(statement)).all()
+
+    async def delete_feedback_ratings(self, feedback_id: UUID) -> None:
+        await self._session.execute(
+            delete(FeedbackSessionRating).where(FeedbackSessionRating.feedback_id == feedback_id)
+        )
+        await self._session.flush()
+
+    async def create_feedback_ratings(
+        self,
+        feedback_id: UUID,
+        ratings: Sequence[tuple[UUID, int]],
+    ) -> None:
+        self._session.add_all(
+            [
+                FeedbackSessionRating(
+                    feedback_id=feedback_id,
+                    agenda_item_id=agenda_item_id,
+                    rating=rating,
+                )
+                for agenda_item_id, rating in ratings
+            ]
+        )
+        await self._session.flush()
