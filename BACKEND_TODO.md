@@ -166,7 +166,7 @@ The Home screen displays a **"Share feedback"** CTA for ended events where the u
 
 ## 3. P2 — Optional (If Time Permits Before Demo)
 
-- **Agenda builder lookup CRUD:** `POST /api/v1/events/{event_id}/tracks`, `POST /api/v1/venues/{venue_id}/rooms`, `POST /api/v1/speakers` (right now `openapi.json` has `TrackRead`, `RoomRead`, `SpeakerRead` on `PublicEventDetail`, plus session speaker assignment, but no create endpoints for tracks/rooms/speakers).
+- **Agenda builder lookup CRUD:** `POST /api/v1/events/{event_id}/tracks` and `POST /api/v1/venues/{venue_id}/rooms`. Speakers are done: `GET/POST /api/v1/speakers` plus `GET/PATCH/DELETE /api/v1/speakers/{speaker_id}` manage the global speaker library, and `PUT/DELETE /api/v1/sessions/{session_id}/speakers/{speaker_id}` assign a speaker to a session. `openapi.json` still exposes `TrackRead`/`RoomRead` on `PublicEventDetail` without create endpoints.
 - **Event attendance counters on `EventSummary` / `PublicEventDetail`:** Include `registeredCount` and `checkedInCount` (for organizer views) so the organizer overview doesn't require an extra call.
 
 ---
