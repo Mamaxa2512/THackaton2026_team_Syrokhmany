@@ -136,6 +136,78 @@ class EventFeedbackList(CamelModel):
     offset: int
 
 
+class EventQuestionWrite(CamelModel):
+    question: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("question")
+    @classmethod
+    def normalize_question(cls, question: str) -> str:
+        normalized = question.strip()
+        if not normalized:
+            raise ValueError("Question cannot be blank")
+        return normalized
+
+
+class EventQuestionAnswerWrite(CamelModel):
+    answer: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("answer")
+    @classmethod
+    def normalize_answer(cls, answer: str) -> str:
+        normalized = answer.strip()
+        if not normalized:
+            raise ValueError("Answer cannot be blank")
+        return normalized
+
+
+class EventQuestionRead(CamelModel):
+    id: UUID
+    event_id: UUID
+    question: str
+    answer: str | None
+    created_at: datetime
+    answered_at: datetime | None
+
+
+class EventQuestionManagerRead(EventQuestionRead):
+    user_id: UUID
+    user_name: str | None
+
+
+class EventQuestionList(CamelModel):
+    items: list[EventQuestionRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class EventQuestionManagerList(CamelModel):
+    items: list[EventQuestionManagerRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class EventExpectationWrite(CamelModel):
+    expectation: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("expectation")
+    @classmethod
+    def normalize_expectation(cls, expectation: str) -> str:
+        normalized = expectation.strip()
+        if not normalized:
+            raise ValueError("Expectation cannot be blank")
+        return normalized
+
+
+class EventExpectationRead(CamelModel):
+    id: UUID
+    event_id: UUID
+    expectation: str
+    created_at: datetime
+    updated_at: datetime
+
+
 class PlanConflictRead(CamelModel):
     agenda_item_id: UUID
     title: str

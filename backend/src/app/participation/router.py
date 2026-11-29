@@ -11,10 +11,18 @@ from app.participation.dependencies import ParticipationServiceDep
 from app.participation.schemas import (
     AgendaPlanRead,
     AgendaSelectionRead,
+    EventExpectationRead,
+    EventExpectationWrite,
     EventFeedbackList,
     EventFeedbackRead,
     EventFeedbackSummary,
     EventFeedbackWrite,
+    EventQuestionAnswerWrite,
+    EventQuestionList,
+    EventQuestionManagerList,
+    EventQuestionManagerRead,
+    EventQuestionRead,
+    EventQuestionWrite,
     MyRegistrationList,
     RegistrationAttendeeList,
     RegistrationCheckInRequest,
@@ -24,8 +32,136 @@ from app.participation.schemas import (
 registration_router = APIRouter()
 plan_router = APIRouter()
 feedback_router = APIRouter(tags=["feedback"])
+questions_router = APIRouter(tags=["event questions"])
+expectations_router = APIRouter(tags=["event expectations"])
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
+
+
+@questions_router.post(
+    "/{event_id}/questions",
+    response_model=EventQuestionRead,
+    status_code=201,
+    summary="Submit a private question to event organizers",
+)
+async def create_event_question(
+    event_id: UUID,
+    payload: EventQuestionWrite,
+    response: Response,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    clock: ClockDep,
+) -> EventQuestionRead:
+    question = await participation_service.create_event_question(
+        event_id,
+        user,
+        payload,
+        clock.now(),
+    )
+    response.headers["Location"] = f"/api/v1/events/{event_id}/questions/{question.id}"
+    return question
+
+
+@questions_router.get(
+    "/{event_id}/questions/me",
+    response_model=EventQuestionList,
+    summary="List the current attendee's private event questions",
+)
+async def list_my_event_questions(
+    event_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> EventQuestionList:
+    return await participation_service.list_my_event_questions(
+        event_id,
+        user,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@questions_router.get(
+    "/{event_id}/questions",
+    response_model=EventQuestionManagerList,
+    summary="List private questions for event organizers",
+)
+async def list_event_questions_for_manager(
+    event_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> EventQuestionManagerList:
+    return await participation_service.list_event_questions_for_manager(
+        event_id,
+        user,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@questions_router.patch(
+    "/{event_id}/questions/{question_id}",
+    response_model=EventQuestionManagerRead,
+    summary="Answer a private attendee question",
+)
+async def answer_event_question(
+    event_id: UUID,
+    question_id: UUID,
+    payload: EventQuestionAnswerWrite,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    clock: ClockDep,
+) -> EventQuestionManagerRead:
+    return await participation_service.answer_event_question(
+        event_id,
+        question_id,
+        user,
+        payload,
+        clock.now(),
+    )
+
+
+@expectations_router.get(
+    "/{event_id}/expectations/me",
+    response_model=EventExpectationRead,
+    summary="Get the current attendee's private event expectation",
+)
+async def get_my_event_expectation(
+    event_id: UUID,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+) -> EventExpectationRead:
+    return await participation_service.get_my_event_expectation(event_id, user)
+
+
+@expectations_router.put(
+    "/{event_id}/expectations/me",
+    response_model=EventExpectationRead,
+    status_code=201,
+    responses={200: {"model": EventExpectationRead, "description": "Expectation updated"}},
+    summary="Create or update the current attendee's private event expectation",
+)
+async def set_my_event_expectation(
+    event_id: UUID,
+    payload: EventExpectationWrite,
+    response: Response,
+    participation_service: ParticipationServiceDep,
+    user: CurrentUserDep,
+    clock: ClockDep,
+) -> EventExpectationRead:
+    result = await participation_service.set_my_event_expectation(
+        event_id,
+        user,
+        payload,
+        clock.now(),
+    )
+    response.status_code = 201 if result.created else 200
+    if result.created:
+        response.headers["Location"] = f"/api/v1/events/{event_id}/expectations/me"
+    return result.expectation
 
 
 @feedback_router.put(

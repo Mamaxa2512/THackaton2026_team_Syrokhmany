@@ -232,6 +232,45 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Update the current user's profile",
+        "operationId": "update_my_profile_api_v1_users_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/users/me/password": {
@@ -656,7 +695,7 @@
           "registrations"
         ],
         "summary": "List the attendees of one event",
-        "description": "Return the attendees of a single event; only its staff may call this.",
+        "description": "Return event attendees to an organizer member or assigned event staff.",
         "operationId": "list_event_attendees_api_v1_events__event_id__registrations_get",
         "parameters": [
           {
@@ -700,6 +739,658 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RegistrationAttendeeList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/check-in": {
+      "post": {
+        "tags": [
+          "registrations"
+        ],
+        "summary": "Check in an attendee by registration ID or pass code",
+        "operationId": "check_in_attendee_api_v1_events__event_id__check_in_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationCheckInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationCheckInResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/registrations/{registration_id}/check-in": {
+      "delete": {
+        "tags": [
+          "registrations"
+        ],
+        "summary": "Undo an attendee check-in",
+        "operationId": "undo_attendee_check_in_api_v1_events__event_id__registrations__registration_id__check_in_delete",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "registration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Registration Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/feedback/me": {
+      "put": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Submit or update the current attendee's feedback",
+        "operationId": "submit_event_feedback_api_v1_events__event_id__feedback_me_put",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventFeedbackWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFeedbackRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Get the current attendee's feedback",
+        "operationId": "get_my_event_feedback_api_v1_events__event_id__feedback_me_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFeedbackRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/feedback/summary": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Get public event and organizer rating aggregates",
+        "operationId": "get_event_feedback_summary_api_v1_events__event_id__feedback_summary_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFeedbackSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "List private feedback for event organizers",
+        "operationId": "list_event_feedback_api_v1_events__event_id__feedback_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFeedbackList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/questions": {
+      "post": {
+        "tags": [
+          "event questions"
+        ],
+        "summary": "Submit a private question to event organizers",
+        "operationId": "create_event_question_api_v1_events__event_id__questions_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventQuestionWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventQuestionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "event questions"
+        ],
+        "summary": "List private questions for event organizers",
+        "operationId": "list_event_questions_for_manager_api_v1_events__event_id__questions_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventQuestionManagerList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/questions/me": {
+      "get": {
+        "tags": [
+          "event questions"
+        ],
+        "summary": "List the current attendee's private event questions",
+        "operationId": "list_my_event_questions_api_v1_events__event_id__questions_me_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventQuestionList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/questions/{question_id}": {
+      "patch": {
+        "tags": [
+          "event questions"
+        ],
+        "summary": "Answer a private attendee question",
+        "operationId": "answer_event_question_api_v1_events__event_id__questions__question_id__patch",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventQuestionAnswerWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventQuestionManagerRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/expectations/me": {
+      "get": {
+        "tags": [
+          "event expectations"
+        ],
+        "summary": "Get the current attendee's private event expectation",
+        "operationId": "get_my_event_expectation_api_v1_events__event_id__expectations_me_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventExpectationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "event expectations"
+        ],
+        "summary": "Create or update the current attendee's private event expectation",
+        "operationId": "set_my_event_expectation_api_v1_events__event_id__expectations_me_put",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventExpectationWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventExpectationRead"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Expectation updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventExpectationRead"
                 }
               }
             }
@@ -1138,6 +1829,307 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/staff": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "List Event Staff",
+        "operationId": "list_event_staff_api_v1_events__event_id__staff_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Add Event Staff",
+        "operationId": "add_event_staff_api_v1_events__event_id__staff_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventStaffCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffMemberRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/staff/{user_id}": {
+      "delete": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Remove Event Staff",
+        "operationId": "remove_event_staff_api_v1_events__event_id__staff__user_id__delete",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Update Event Staff",
+        "operationId": "update_event_staff_api_v1_events__event_id__staff__user_id__patch",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventStaffUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffMemberRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/staff/me/check-in": {
+      "put": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Mark the current staff member on-site",
+        "operationId": "check_in_myself_as_event_staff_api_v1_events__event_id__staff_me_check_in_put",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffMemberRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Mark the current staff member off-site",
+        "operationId": "check_out_myself_as_event_staff_api_v1_events__event_id__staff_me_check_in_delete",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -3674,6 +4666,367 @@
         ],
         "title": "EventCreate"
       },
+      "EventExpectationRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "expectation": {
+            "type": "string",
+            "title": "Expectation"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "expectation",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "EventExpectationRead"
+      },
+      "EventExpectationWrite": {
+        "properties": {
+          "expectation": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Expectation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expectation"
+        ],
+        "title": "EventExpectationWrite"
+      },
+      "EventFeedbackItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "overallRating": {
+            "type": "integer",
+            "title": "Overallrating"
+          },
+          "organizerRating": {
+            "type": "integer",
+            "title": "Organizerrating"
+          },
+          "venueRating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GOOD",
+                  "OK",
+                  "POOR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venuerating"
+          },
+          "sessionRatings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Sessionratings"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submittedat"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Userid"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "overallRating",
+          "organizerRating",
+          "venueRating",
+          "sessionRatings",
+          "comment",
+          "submittedAt",
+          "userId",
+          "name"
+        ],
+        "title": "EventFeedbackItem"
+      },
+      "EventFeedbackList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventFeedbackItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "EventFeedbackList"
+      },
+      "EventFeedbackRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "overallRating": {
+            "type": "integer",
+            "title": "Overallrating"
+          },
+          "organizerRating": {
+            "type": "integer",
+            "title": "Organizerrating"
+          },
+          "venueRating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GOOD",
+                  "OK",
+                  "POOR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venuerating"
+          },
+          "sessionRatings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Sessionratings"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submittedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "overallRating",
+          "organizerRating",
+          "venueRating",
+          "sessionRatings",
+          "comment",
+          "submittedAt"
+        ],
+        "title": "EventFeedbackRead"
+      },
+      "EventFeedbackSummary": {
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "averageOverallRating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averageoverallrating"
+          },
+          "overallRatingCount": {
+            "type": "integer",
+            "title": "Overallratingcount"
+          },
+          "averageOrganizerRating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averageorganizerrating"
+          },
+          "organizerRatingCount": {
+            "type": "integer",
+            "title": "Organizerratingcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eventId",
+          "averageOverallRating",
+          "overallRatingCount",
+          "averageOrganizerRating",
+          "organizerRatingCount"
+        ],
+        "title": "EventFeedbackSummary"
+      },
+      "EventFeedbackWrite": {
+        "properties": {
+          "overallRating": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Overallrating"
+          },
+          "organizerRating": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Organizerrating"
+          },
+          "venueRating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GOOD",
+                  "OK",
+                  "POOR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venuerating"
+          },
+          "sessionRatings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Sessionratings"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "overallRating",
+          "organizerRating"
+        ],
+        "title": "EventFeedbackWrite"
+      },
       "EventList": {
         "properties": {
           "items": {
@@ -4113,6 +5466,408 @@
         },
         "type": "object",
         "title": "EventPerkUpdate"
+      },
+      "EventQuestionAnswerWrite": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "EventQuestionAnswerWrite"
+      },
+      "EventQuestionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventQuestionRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "EventQuestionList"
+      },
+      "EventQuestionManagerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventQuestionManagerRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "EventQuestionManagerList"
+      },
+      "EventQuestionManagerRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "answeredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answeredat"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Userid"
+          },
+          "userName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "question",
+          "answer",
+          "createdAt",
+          "answeredAt",
+          "userId",
+          "userName"
+        ],
+        "title": "EventQuestionManagerRead"
+      },
+      "EventQuestionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "answeredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answeredat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "question",
+          "answer",
+          "createdAt",
+          "answeredAt"
+        ],
+        "title": "EventQuestionRead"
+      },
+      "EventQuestionWrite": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "EventQuestionWrite"
+      },
+      "EventRole": {
+        "type": "string",
+        "enum": [
+          "LEAD",
+          "STAFF",
+          "VOLUNTEER",
+          "SPEAKER"
+        ],
+        "title": "EventRole"
+      },
+      "EventStaffCreate": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/EventRole",
+            "default": "STAFF"
+          },
+          "roleLabel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolelabel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "EventStaffCreate"
+      },
+      "EventStaffList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventStaffMemberRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "checkedInCount": {
+            "type": "integer",
+            "title": "Checkedincount"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "checkedInCount",
+          "limit",
+          "offset"
+        ],
+        "title": "EventStaffList"
+      },
+      "EventStaffMemberRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Userid"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/EventRole"
+          },
+          "roleLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolelabel"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "checkedInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedinat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "userId",
+          "name",
+          "email",
+          "role",
+          "roleLabel",
+          "since",
+          "checkedInAt"
+        ],
+        "title": "EventStaffMemberRead"
+      },
+      "EventStaffUpdate": {
+        "properties": {
+          "checkedIn": {
+            "type": "boolean",
+            "title": "Checkedin"
+          },
+          "roleLabel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolelabel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checkedIn"
+        ],
+        "title": "EventStaffUpdate"
       },
       "EventStatus": {
         "type": "string",
@@ -4606,6 +6361,10 @@
             "format": "uuid",
             "title": "Userid"
           },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
+          },
           "status": {
             "$ref": "#/components/schemas/RegistrationStatus"
           },
@@ -4628,6 +6387,10 @@
           },
           "event": {
             "$ref": "#/components/schemas/EventSummary"
+          },
+          "feedbackSubmitted": {
+            "type": "boolean",
+            "title": "Feedbacksubmitted"
           }
         },
         "type": "object",
@@ -4635,10 +6398,12 @@
           "id",
           "eventId",
           "userId",
+          "passCode",
           "status",
           "createdAt",
           "checkedInAt",
-          "event"
+          "event",
+          "feedbackSubmitted"
         ],
         "title": "MyRegistrationRead",
         "description": "A registration together with the event it belongs to."
@@ -5086,6 +6851,10 @@
             "type": "integer",
             "title": "Total"
           },
+          "checkedInCount": {
+            "type": "integer",
+            "title": "Checkedincount"
+          },
           "limit": {
             "type": "integer",
             "title": "Limit"
@@ -5099,6 +6868,7 @@
         "required": [
           "items",
           "total",
+          "checkedInCount",
           "limit",
           "offset"
         ],
@@ -5127,6 +6897,14 @@
             ],
             "title": "Name"
           },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
+          },
           "status": {
             "$ref": "#/components/schemas/RegistrationStatus"
           },
@@ -5153,12 +6931,62 @@
           "registrationId",
           "userId",
           "name",
+          "email",
+          "passCode",
           "status",
           "createdAt",
           "checkedInAt"
         ],
         "title": "RegistrationAttendeeRead",
         "description": "The part of a registration that event staff may see."
+      },
+      "RegistrationCheckInRequest": {
+        "properties": {
+          "registrationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrationid"
+          },
+          "passCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passcode"
+          }
+        },
+        "type": "object",
+        "title": "RegistrationCheckInRequest"
+      },
+      "RegistrationCheckInResult": {
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/RegistrationAttendeeRead"
+          },
+          "alreadyCheckedIn": {
+            "type": "boolean",
+            "title": "Alreadycheckedin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record",
+          "alreadyCheckedIn"
+        ],
+        "title": "RegistrationCheckInResult"
       },
       "RegistrationRead": {
         "properties": {
@@ -5176,6 +7004,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Userid"
+          },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
           },
           "status": {
             "$ref": "#/components/schemas/RegistrationStatus"
@@ -5203,6 +7035,7 @@
           "id",
           "eventId",
           "userId",
+          "passCode",
           "status",
           "createdAt",
           "checkedInAt"
@@ -5945,6 +7778,57 @@
           "color"
         ],
         "title": "TrackRead"
+      },
+      "UserProfileUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Language"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "notificationsEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notificationsenabled"
+          }
+        },
+        "type": "object",
+        "title": "UserProfileUpdate"
       },
       "UserRead": {
         "properties": {

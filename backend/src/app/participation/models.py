@@ -120,3 +120,74 @@ class EventFeedback(Base):
     )
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EventQuestion(Base):
+    """A private attendee question and organizer response for one event."""
+
+    __tablename__ = "event_questions"
+    __table_args__ = (
+        CheckConstraint(
+            "length(question) BETWEEN 1 AND 2000",
+            name="ck_event_questions_question_length",
+        ),
+        CheckConstraint(
+            "answer IS NULL OR length(answer) BETWEEN 1 AND 2000",
+            name="ck_event_questions_answer_length",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    event_id: Mapped[UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"),
+        index=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+    answered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+
+class EventExpectation(Base):
+    """An attendee's private expectations for one event."""
+
+    __tablename__ = "event_expectations"
+    __table_args__ = (
+        UniqueConstraint("event_id", "user_id", name="uq_event_expectations_event_user"),
+        CheckConstraint(
+            "length(expectation) BETWEEN 1 AND 2000",
+            name="ck_event_expectations_expectation_length",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    event_id: Mapped[UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"),
+        index=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    expectation: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )

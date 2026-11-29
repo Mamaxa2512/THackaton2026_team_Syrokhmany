@@ -16,17 +16,29 @@ from app.events.schemas import EventSummary
 from app.events.service import EventService
 from app.participation.calendar import build_plan_calendar as build_calendar
 from app.participation.enums import RegistrationStatus
-from app.participation.models import EventFeedback, EventRegistration
+from app.participation.models import (
+    EventExpectation,
+    EventFeedback,
+    EventRegistration,
+)
 from app.participation.repository import ParticipationRepository
 from app.participation.schemas import (
     AgendaPlanDayRead,
     AgendaPlanRead,
     AgendaSelectionRead,
+    EventExpectationRead,
+    EventExpectationWrite,
     EventFeedbackItem,
     EventFeedbackList,
     EventFeedbackRead,
     EventFeedbackSummary,
     EventFeedbackWrite,
+    EventQuestionAnswerWrite,
+    EventQuestionList,
+    EventQuestionManagerList,
+    EventQuestionManagerRead,
+    EventQuestionRead,
+    EventQuestionWrite,
     MyRegistrationList,
     MyRegistrationRead,
     PlanConflictRead,
@@ -51,6 +63,12 @@ class RegistrationResult:
 @dataclass(frozen=True)
 class SelectionResult:
     selection: AgendaSelectionRead
+    created: bool
+
+
+@dataclass(frozen=True)
+class ExpectationResult:
+    expectation: EventExpectationRead
     created: bool
 
 
@@ -378,6 +396,166 @@ class ParticipationService:
             if row.user_id in users_by_id
         ]
         return EventFeedbackList(items=items, total=total, limit=limit, offset=offset)
+
+    async def create_event_question(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        payload: EventQuestionWrite,
+        now: datetime,
+    ) -> EventQuestionRead:
+        await self._events.get_published_event_summary(event_id)
+        if not await self.has_active_registration(user_id=user.id, event_id=event_id):
+            raise Forbidden(
+                "An active event registration is required",
+                code="registration_required",
+            )
+        question = await self._repository.create_event_question(
+            event_id=event_id,
+            user_id=user.id,
+            question=payload.question,
+        )
+        question.created_at = now
+        await self._session.flush()
+        return EventQuestionRead.model_validate(question)
+
+    async def list_my_event_questions(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        limit: int,
+        offset: int,
+    ) -> EventQuestionList:
+        await self._events.get_event_summary(event_id)
+        questions, total = await self._repository.list_event_questions(
+            event_id,
+            user_id=user.id,
+            limit=limit,
+            offset=offset,
+        )
+        return EventQuestionList(
+            items=[EventQuestionRead.model_validate(question) for question in questions],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_event_questions_for_manager(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        limit: int,
+        offset: int,
+    ) -> EventQuestionManagerList:
+        await self._events.require_event_manager(event_id, user)
+        questions, total = await self._repository.list_event_questions(
+            event_id,
+            user_id=None,
+            limit=limit,
+            offset=offset,
+        )
+        questioners = await self._users.list_users([question.user_id for question in questions])
+        users_by_id = {questioner.id: questioner for questioner in questioners}
+        items = [
+            EventQuestionManagerRead(
+                **EventQuestionRead.model_validate(question).model_dump(),
+                user_id=question.user_id,
+                user_name=users_by_id[question.user_id].name,
+            )
+            for question in questions
+            if question.user_id in users_by_id
+        ]
+        return EventQuestionManagerList(
+            items=items,
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def answer_event_question(
+        self,
+        event_id: UUID,
+        question_id: UUID,
+        user: UserRead,
+        payload: EventQuestionAnswerWrite,
+        now: datetime,
+    ) -> EventQuestionManagerRead:
+        await self._events.require_event_manager(event_id, user)
+        question = await self._repository.get_event_question(
+            event_id=event_id,
+            question_id=question_id,
+            lock=True,
+        )
+        if question is None:
+            raise NotFound("Question not found", code="question_not_found")
+        question.answer = payload.answer
+        question.answered_at = now
+        await self._session.flush()
+        questioner = await self._users.get_user(question.user_id)
+        return EventQuestionManagerRead(
+            **EventQuestionRead.model_validate(question).model_dump(),
+            user_id=question.user_id,
+            user_name=questioner.name,
+        )
+
+    async def get_my_event_expectation(
+        self,
+        event_id: UUID,
+        user: UserRead,
+    ) -> EventExpectationRead:
+        await self._events.get_event_summary(event_id)
+        expectation = await self._repository.get_event_expectation(
+            event_id=event_id,
+            user_id=user.id,
+        )
+        if expectation is None:
+            raise NotFound("Expectation not found", code="expectation_not_found")
+        return EventExpectationRead.model_validate(expectation)
+
+    async def set_my_event_expectation(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        payload: EventExpectationWrite,
+        now: datetime,
+    ) -> ExpectationResult:
+        await self._events.get_published_event_summary(event_id)
+        expectation = await self._repository.get_event_expectation(
+            event_id=event_id,
+            user_id=user.id,
+            lock=True,
+        )
+        created = expectation is None
+        if expectation is None:
+            expectation = EventExpectation(
+                event_id=event_id,
+                user_id=user.id,
+                expectation=payload.expectation,
+                created_at=now,
+                updated_at=now,
+            )
+            try:
+                async with self._session.begin_nested():
+                    await self._repository.save_event_expectation(expectation)
+            except IntegrityError:
+                expectation = await self._repository.get_event_expectation(
+                    event_id=event_id,
+                    user_id=user.id,
+                    lock=True,
+                )
+                if expectation is None:
+                    raise
+                created = False
+
+        expectation.expectation = payload.expectation
+        expectation.updated_at = now
+        await self._session.flush()
+        return ExpectationResult(
+            expectation=EventExpectationRead.model_validate(expectation),
+            created=created,
+        )
 
     async def check_in_attendee(
         self,

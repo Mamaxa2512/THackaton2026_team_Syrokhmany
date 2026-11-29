@@ -5,7 +5,7 @@
 > Based on `openapi.json` (45 existing paths), `AGENTS.md`, and `diag.improved.plantuml`.
 > All JSON payloads use `camelCase`, UUID primary keys, UTC ISO-8601 timestamps, cookie-based auth, and the standard error shape `{"error": {"code": "...", "message": "..."}}`.
 
-> **Progress:** P0 attendee attendance, event staff roster/presence, and profile update APIs plus post-event event/organizer ratings are implemented on `feat/complete-roadmap`. Migrations and the PlantUML source are updated; `diag.improved.png` was not rebuilt.
+> **Progress:** Attendance, staff roster/presence, profile updates, event/organizer ratings, private attendee questions and replies, and private event expectations are implemented on `feat/complete-roadmap`. Migrations and the PlantUML source are updated; `diag.improved.png` was not rebuilt.
 
 ---
 
@@ -208,6 +208,20 @@ The Home screen displays a **"Share feedback"** CTA for ended events where the u
    - The implementation exposes the attendee's own feedback, includes event and organizer ratings, returns public rating aggregates without comments, and restricts written feedback to event managers.
    - `GET /api/v1/events/{event_id}/feedback/summary` exposes rating aggregates publicly; `GET /api/v1/events/{event_id}/feedback` exposes written comments only to event managers.
 
+   ### 2.3 Private Attendee Questions — Implemented
+
+   - `POST /api/v1/events/{event_id}/questions` — registered attendees submit a question.
+   - `GET /api/v1/events/{event_id}/questions/me` — attendees list only their own questions and replies.
+   - `GET /api/v1/events/{event_id}/questions` — event managers list questions and asker names.
+   - `PATCH /api/v1/events/{event_id}/questions/{question_id}` — event managers answer or update a reply.
+   - Questions and replies remain private to the attendee and organizer team; this is not a public Q&A or chat.
+
+   ### 2.4 Private Event Expectations — Implemented
+
+   - `GET /api/v1/events/{event_id}/expectations/me` — read the current attendee's expectation.
+   - `PUT /api/v1/events/{event_id}/expectations/me` — create or replace the current attendee's expectation.
+   - Each attendee has one private expectation per published event. Other attendees and organizers cannot read it.
+
 ---
 
 ## 3. P2 — Optional (If Time Permits Before Demo)
@@ -221,5 +235,5 @@ The Home screen displays a **"Share feedback"** CTA for ended events where the u
 
 - Frontend mock switch lives in `frontend/src/shared/api/config.ts` (`USE_MOCK_API`).
 - The API base URL is `VITE_API_URL` (default `/api/v1`); authenticated requests use `credentials: "include"`.
-- In live mode, notes and folders remain in browser `localStorage`; attendee and staff attendance use the live roster/check-in endpoints. Do not present other writes as successful until their corresponding backend endpoints exist.
+- In live mode, notes and folders remain in browser `localStorage`; attendance, questions, and personal expectations use their live endpoints. Do not present other writes as successful until their corresponding backend endpoints exist.
 - Ensure CORS (`allow_credentials=True`) and `CSRF Origin` allow the frontend dev/demo origin (`http://localhost:5173` and the demo HTTPS domain).

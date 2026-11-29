@@ -16,9 +16,10 @@
 - **Scope confirmed:** Implement all items in this roadmap and the remaining work in `BACKEND_TODO.md`.
 - **Domain changes authorized:** Add models and migrations and update `diag.improved.plantuml` when required. Do not rebuild `diag.improved.png`.
 - **Delivery:** Phased implementation on `feat/complete-roadmap`; update this section at each completed phase.
-- **Current phase:** Finalizing the tested attendance/profile/feedback slice for branch push; questions and expectations follow.
+- **Current phase:** Event import and complete attendee timeline.
 - **Completed:** Frontend/backend compatibility fixes were merged into `main` in PRs #140 and #141.
-- **Completed in this branch:** Editable profile settings; attendee QR pass codes, roster email/counts, check-in and undo; event staff assignment, roster and presence endpoints; live frontend attendance; event and organizer ratings with public aggregates and organizer-private comments. Added migrations and updated `diag.improved.plantuml` (PNG unchanged).
-- **Remaining:** Attendee questions; event import and full timeline; personal/team spaces; cross-event memory; goals and outcomes; event updates/broadcasts; complete end-to-end validation.
+- **Completed in PR #142:** Editable profile settings; attendee QR pass codes, roster email/counts, check-in and undo; event staff assignment, roster and presence endpoints; live frontend attendance; event and organizer ratings with public aggregates and organizer-private comments.
+- **Completed in the current phase:** Private attendee questions with organizer replies; private event expectations. Added PostgreSQL migration, API/UI flows, tests, and updated `diag.improved.plantuml` (PNG unchanged).
+- **Remaining:** Fast event import; complete event timeline; personal/team spaces; cross-event memory; outcomes beyond sales; event updates/broadcasts; complete end-to-end validation.
 
 

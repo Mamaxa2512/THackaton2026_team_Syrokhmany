@@ -1,4 +1,4 @@
-import { Coffee, Gift, MapPin, Utensils } from 'lucide-react'
+import { Coffee, Gift, MapPin, MessageCircle, Target, Utensils } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { PerkCategory } from '@/entities/domain'
 import { useCurrentUser } from '@/features/auth/use-auth'
@@ -301,6 +301,24 @@ export function EventOverviewPage() {
             onClick={() => navigate(`/events/${event.slug}/schedule`)}
           >
             Open schedule ({event.agenda.length})
+          </Button>
+
+          <Button
+            variant="secondary"
+            fullWidth
+            onClick={() => navigate(`/events/${event.slug}/expectations`)}
+          >
+            <Target className="h-4 w-4" aria-hidden="true" />
+            Set my expectations
+          </Button>
+
+          <Button
+            variant="secondary"
+            fullWidth
+            onClick={() => navigate(`/events/${event.slug}/questions`)}
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            Ask organizers privately
           </Button>
 
           <Button variant="secondary" fullWidth onClick={handleExportPdf}>
