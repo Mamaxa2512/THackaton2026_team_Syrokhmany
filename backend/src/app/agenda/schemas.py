@@ -69,6 +69,53 @@ class SpeakerRead(CamelModel):
     links: dict[str, Any] | None
 
 
+class SpeakerCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    bio: str | None = Field(default=None, max_length=10000)
+    company: str | None = Field(default=None, max_length=200)
+    links: dict[str, Any] | None = None
+
+    @field_validator("name", "company")
+    @classmethod
+    def normalize_spaces(cls, value: str | None) -> str | None:
+        return " ".join(value.split()) or None if value is not None else None
+
+    @field_validator("bio")
+    @classmethod
+    def trim_bio(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class SpeakerUpdate(CamelModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200, pattern=r"\S")
+    bio: str | None = Field(default=None, max_length=10000)
+    company: str | None = Field(default=None, max_length=200)
+    links: dict[str, Any] | None = None
+
+    @field_validator("name", "company")
+    @classmethod
+    def normalize_spaces(cls, value: str | None) -> str | None:
+        return " ".join(value.split()) or None if value is not None else None
+
+    @field_validator("bio")
+    @classmethod
+    def trim_bio(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_name_not_null(self) -> Self:
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null")
+        return self
+
+
+class SpeakerList(CamelModel):
+    items: list[SpeakerRead]
+    total: int
+    limit: int
+    offset: int
+
+
 class SpeakerAssignment(CamelModel):
     speaker: SpeakerRead
     role: SpeakerRole

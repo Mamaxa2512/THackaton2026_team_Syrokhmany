@@ -185,6 +185,30 @@ class AgendaRepository:
     async def get_speaker(self, speaker_id: UUID) -> Speaker | None:
         return await self._session.get(Speaker, speaker_id)
 
+    async def list_speakers(
+        self,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[Speaker], int]:
+        total = await self._session.scalar(select(func.count()).select_from(Speaker))
+        speakers = (
+            await self._session.scalars(
+                select(Speaker)
+                .order_by(Speaker.name.asc(), Speaker.id.asc())
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return speakers, total or 0
+
+    async def add_speaker(self, speaker: Speaker) -> None:
+        self._session.add(speaker)
+        await self._session.flush()
+
+    async def delete_speaker(self, speaker: Speaker) -> None:
+        await self._session.delete(speaker)
+
     async def get_session(self, session_id: UUID) -> Session | None:
         statement = (
             select(Session)

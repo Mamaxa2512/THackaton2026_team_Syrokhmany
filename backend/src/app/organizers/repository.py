@@ -160,6 +160,24 @@ class OrganizerRepository:
             )
         )
 
+    async def has_manage_membership(self, user_id: UUID, roles: frozenset[OrganizerRole]) -> bool:
+        return bool(
+            await self._session.scalar(
+                select(
+                    exists(
+                        select(OrganizerMembership.id)
+                        .join(Organizer, Organizer.id == OrganizerMembership.organizer_id)
+                        .where(
+                            OrganizerMembership.user_id == user_id,
+                            OrganizerMembership.status == MembershipStatus.ACTIVE,
+                            OrganizerMembership.role.in_(roles),
+                            Organizer.status == OrgStatus.ACTIVE,
+                        )
+                    )
+                )
+            )
+        )
+
     async def list_invitations(
         self, organizer_id: UUID, limit: int, offset: int
     ) -> list[OrganizerInvitation]:

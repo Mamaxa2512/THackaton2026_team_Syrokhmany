@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.agenda.manage_router import router as agenda_manage_router
 from app.agenda.public_router import router as public_event_router
+from app.agenda.speakers_router import router as speakers_router
 from app.auth.router import me_router
 from app.auth.router import router as auth_router
 from app.calendars.router import callback_router as calendar_callback_router
@@ -41,6 +42,7 @@ api_router.include_router(public_event_router, prefix="/events", tags=["events"]
 api_router.include_router(events_manage_router)
 api_router.include_router(event_perks_router)
 api_router.include_router(agenda_manage_router)
+api_router.include_router(speakers_router)
 api_router.include_router(venues_router)
 api_router.include_router(tasks_router)
 
