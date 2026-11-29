@@ -34,7 +34,7 @@ export function BottomSheet({
       onClick={onClose}
     >
       <div
-        className="pb-safe max-h-[88dvh] w-full max-w-[430px] overflow-y-auto rounded-t-[24px] border border-white/70 bg-white/92 p-5 shadow-[0_20px_50px_rgba(20,20,22,0.18)] backdrop-blur-2xl sm:rounded-[24px]"
+        className="glass-panel pb-safe max-h-[88dvh] w-full max-w-[430px] overflow-y-auto rounded-t-[24px] p-5 sm:rounded-[24px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-3">

@@ -99,7 +99,7 @@ function SpeechEntry({
   }
 
   return (
-    <li className="rounded-[18px] border border-black/[0.045] bg-surface p-4">
+    <li className="card-elevated rounded-[18px] border border-border/70 bg-surface p-4">
       <article className="space-y-4">
         <header>
           <div className="flex items-start gap-3">

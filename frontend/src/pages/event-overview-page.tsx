@@ -161,7 +161,7 @@ export function EventOverviewPage() {
         {isCancelled && (
           <div
             role="alert"
-            className="rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-[14px] font-medium text-destructive"
+            className="rounded-[14px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-[14px] font-medium text-destructive"
           >
             This event has been cancelled by the organizer.
           </div>
@@ -173,11 +173,11 @@ export function EventOverviewPage() {
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <StatusChip status={isCancelled ? 'cancelled' : phase} />
-            <span className="inline-flex h-7 items-center rounded-full border border-black/[0.05] bg-surface px-3 text-[12px] font-medium text-muted-foreground">
+            <span className="inline-flex h-7 items-center rounded-full border border-border/70 bg-surface px-3 text-[12px] font-medium text-muted-foreground">
               {TYPE_LABELS[event.type] ?? event.type}
             </span>
             {event.agenda.length > 0 && (
-              <span className="inline-flex h-7 items-center rounded-full border border-black/[0.05] bg-surface px-3 text-[12px] font-medium text-muted-foreground">
+              <span className="inline-flex h-7 items-center rounded-full border border-border/70 bg-surface px-3 text-[12px] font-medium text-muted-foreground">
                 {event.agenda.length} sessions
               </span>
             )}

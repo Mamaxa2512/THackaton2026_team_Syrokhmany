@@ -2,6 +2,10 @@ export const en = {
   app: {
     loading: 'Loading...',
   },
+  theme: {
+    switchToDark: 'Switch to dark theme',
+    switchToLight: 'Switch to light theme',
+  },
   calendar: {
     title: 'Calendar sync',
     description:

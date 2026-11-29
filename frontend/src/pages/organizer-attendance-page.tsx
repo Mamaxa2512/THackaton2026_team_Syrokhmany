@@ -285,7 +285,7 @@ export function OrganizerAttendancePage() {
         {isError && (
           <p
             role="alert"
-            className="rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-destructive"
+            className="rounded-[14px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive"
           >
             Could not load the attendee roster. Check that you have access to
             this event.
@@ -325,12 +325,12 @@ export function OrganizerAttendancePage() {
             <div className="flex items-center justify-between text-[13px] font-medium text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck
-                  className="h-4 w-4 text-[#15803D]"
+                  className="h-4 w-4 text-success"
                   aria-hidden="true"
                 />
                 Staff
               </span>
-              <span className="font-bold text-[#15803D]">
+              <span className="font-bold text-success">
                 {staffPct === null ? '—' : `${staffPct}%`}
               </span>
             </div>
@@ -343,7 +343,7 @@ export function OrganizerAttendancePage() {
             </p>
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-[#15803D] transition-all duration-300"
+                className="h-full rounded-full bg-success transition-all duration-300"
                 style={{ width: `${staffPct ?? 0}%` }}
               />
             </div>
@@ -369,7 +369,7 @@ export function OrganizerAttendancePage() {
                 className={cn(
                   'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
                   myStaffRecord?.checkedInAt
-                    ? 'bg-[#E6F7ED] text-[#15803D]'
+                    ? 'bg-success-surface text-success'
                     : 'bg-primary-soft text-primary',
                 )}
               >
@@ -410,7 +410,7 @@ export function OrganizerAttendancePage() {
         {lastScanned && (
           <div className="glass-panel flex items-center justify-between gap-3 rounded-[16px] p-3.5">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E6F7ED] text-[#15803D]">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success-surface text-success">
                 <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
@@ -425,7 +425,7 @@ export function OrganizerAttendancePage() {
                 </p>
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-[#E6F7ED] px-2.5 py-1 text-[11px] font-bold text-[#15803D]">
+            <span className="shrink-0 rounded-full bg-success-surface px-2.5 py-1 text-[11px] font-bold text-success">
               VERIFIED
             </span>
           </div>
@@ -456,7 +456,7 @@ export function OrganizerAttendancePage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name, email, or pass code..."
               aria-label="Search attendees and staff"
-              className="flex min-h-[44px] w-full rounded-[12px] border border-input-border bg-white/95 py-2.5 pr-3 pl-10 text-[14px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="flex min-h-[44px] w-full rounded-[12px] border border-input-border bg-surface/90 py-2.5 pr-3 pl-10 text-[14px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
         </div>
@@ -525,7 +525,7 @@ export function OrganizerAttendancePage() {
                       {record.passCode}
                     </p>
                     {record.checkedInAt ? (
-                      <p className="mt-0.5 text-[12px] font-medium text-[#15803D]">
+                      <p className="mt-0.5 text-[12px] font-medium text-success">
                         Checked in ·{' '}
                         {formatTimeInTimezone(record.checkedInAt, eventTz)}
                       </p>

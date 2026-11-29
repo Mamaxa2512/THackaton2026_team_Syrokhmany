@@ -21,9 +21,9 @@ import {
 const PROVIDERS: CalendarProvider[] = ['GOOGLE', 'MICROSOFT']
 
 const STATUS_CLASSES: Record<CalendarConnectionStatus, string> = {
-  ACTIVE: 'bg-emerald-100 text-emerald-900',
-  REAUTH_REQUIRED: 'bg-amber-100 text-amber-900',
-  ERROR: 'bg-red-100 text-red-900',
+  ACTIVE: 'bg-success-surface text-success',
+  REAUTH_REQUIRED: 'bg-warning-surface text-warning-foreground',
+  ERROR: 'bg-destructive/15 text-destructive',
   REVOKED: 'bg-secondary text-muted-foreground',
 }
 
@@ -135,7 +135,7 @@ export function CalendarConnections() {
       {notice === 'connected' && (
         <p
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+          className="rounded-lg border border-success/30 bg-success-surface p-3 text-sm text-success"
         >
           {t.calendar.connectedNotice}
         </p>
@@ -143,7 +143,7 @@ export function CalendarConnections() {
       {notice === 'error' && (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
         >
           {t.calendar.errorNotice}
         </p>
@@ -152,7 +152,7 @@ export function CalendarConnections() {
       {bothProvidersConnected && (
         <p
           role="alert"
-          className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          className="rounded-lg border border-warning-foreground/30 bg-warning-surface p-3 text-sm text-warning-foreground"
         >
           {t.calendar.bothProvidersWarning}
         </p>
@@ -195,17 +195,17 @@ export function CalendarConnections() {
             </div>
 
             {connection.status === 'REAUTH_REQUIRED' && (
-              <p role="alert" className="text-sm text-amber-900">
+              <p role="alert" className="text-sm text-warning-foreground">
                 {t.calendar.reauthBanner}
               </p>
             )}
             {connection.status === 'ERROR' && (
-              <p role="alert" className="text-sm text-red-900">
+              <p role="alert" className="text-sm text-destructive">
                 {t.calendar.errorBanner}
               </p>
             )}
             {connection.missingEventCount > 0 && (
-              <p role="alert" className="text-sm text-amber-900">
+              <p role="alert" className="text-sm text-warning-foreground">
                 {t.calendar.missingEvents}
               </p>
             )}

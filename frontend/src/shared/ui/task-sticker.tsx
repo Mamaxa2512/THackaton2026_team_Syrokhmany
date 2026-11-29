@@ -5,9 +5,9 @@ import { Avatar } from '@/shared/ui/avatar'
 
 const STATUS_META: Record<TaskStatus, { label: string; colorClass: string }> = {
   TODO: { label: 'TO DO', colorClass: 'text-muted-foreground' },
-  IN_PROGRESS: { label: 'IN PROGRESS', colorClass: 'text-[#1D63DC]' },
-  BLOCKED: { label: 'BLOCKED', colorClass: 'text-[#C81E1E]' },
-  DONE: { label: 'DONE', colorClass: 'text-[#15803D]' },
+  IN_PROGRESS: { label: 'IN PROGRESS', colorClass: 'text-info' },
+  BLOCKED: { label: 'BLOCKED', colorClass: 'text-destructive' },
+  DONE: { label: 'DONE', colorClass: 'text-success' },
 }
 
 const STICKER_BG: Record<TaskStickerColor, string> = {

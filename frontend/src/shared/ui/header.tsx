@@ -1,6 +1,30 @@
-import { ChevronLeft, FileText, Home, User } from 'lucide-react'
+import { ChevronLeft, FileText, Home, Moon, Sun, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { useOptionalTheme } from '@/app/theme-context'
+import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
+
+function ThemeToggleButton() {
+  const themeContext = useOptionalTheme()
+  const labels = useTranslation().theme
+  if (!themeContext) return null
+
+  const { theme, toggleTheme } = themeContext
+  const label = theme === 'dark' ? labels.switchToLight : labels.switchToDark
+  const Icon = theme === 'dark' ? Sun : Moon
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={toggleTheme}
+      className="glass-control inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-foreground transition-all hover:bg-surface-strong/70 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <Icon className="h-[19px] w-[19px]" strokeWidth={1.9} />
+    </button>
+  )
+}
 
 export interface HeaderProps {
   variant: 'home' | 'back'
@@ -28,7 +52,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
     return (
       <header
         className={cn(
-          'glass-bar sticky top-0 z-30 flex h-14 items-center justify-between border-b border-black/[0.04] px-4',
+          'glass-bar sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 px-4',
           className,
         )}
       >
@@ -49,15 +73,16 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
             type="button"
             aria-label="Open notes"
             onClick={() => navigate('/notes')}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
+            className="glass-control inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-foreground transition-all hover:bg-surface-strong/70 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <FileText className="h-[19px] w-[19px]" strokeWidth={1.9} />
           </button>
+          <ThemeToggleButton />
           <button
             type="button"
             aria-label="Open profile"
             onClick={() => navigate('/profile')}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
+            className="glass-control inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-foreground transition-all hover:bg-surface-strong/70 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <User className="h-[19px] w-[19px]" strokeWidth={1.9} />
           </button>
@@ -69,7 +94,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
   return (
     <header
       className={cn(
-        'glass-bar sticky top-0 z-30 flex h-14 items-center justify-between border-b border-black/[0.04] pr-4 pl-3',
+        'glass-bar sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 pr-4 pl-3',
         className,
       )}
     >
@@ -78,7 +103,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
           type="button"
           aria-label="Go back"
           onClick={handleBack}
-          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
+          className="glass-control inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-all hover:bg-surface-strong/70 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <ChevronLeft className="h-5 w-5" strokeWidth={2.1} />
         </button>
@@ -89,14 +114,17 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
         )}
       </div>
 
-      <button
-        type="button"
-        aria-label="Go to Home"
-        onClick={() => navigate('/')}
-        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.05] bg-white/80 text-foreground shadow-2xs backdrop-blur-md transition-all hover:bg-white active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <Home className="h-[19px] w-[19px]" strokeWidth={1.9} />
-      </button>
+      <div className="flex items-center gap-2">
+        <ThemeToggleButton />
+        <button
+          type="button"
+          aria-label="Go to Home"
+          onClick={() => navigate('/')}
+          className="glass-control inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-all hover:bg-surface-strong/70 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <Home className="h-[19px] w-[19px]" strokeWidth={1.9} />
+        </button>
+      </div>
     </header>
   )
 }
