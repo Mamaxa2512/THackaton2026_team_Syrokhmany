@@ -32,7 +32,7 @@ export function Header({ variant, title, onBack, className }: HeaderProps) {
           className,
         )}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 md:hidden">
           <span
             aria-hidden="true"
             className="inline-flex h-8 w-8 items-center justify-center rounded-[9px] bg-primary text-[16px] font-bold text-white shadow-xs"

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "telekom-events-redesign",
+      "displayName": "DT Events Redesign",
+      "description": "Explores a clickable visual redesign of the existing Deutsche Telekom Events screens and flows."
+    }
+  ]
+}
