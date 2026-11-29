@@ -10,11 +10,13 @@ from uuid import UUID, uuid4
 import sqlalchemy as sa
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     Index,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -42,11 +44,25 @@ class UserStatus(StrEnum):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "contacts IS NULL OR length(contacts) <= 1000",
+            name="ck_users_contacts_length",
+        ),
+        CheckConstraint(
+            "avatar_url IS NULL OR length(avatar_url) <= 350000",
+            name="ck_users_avatar_url_length",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(String(255))
     name: Mapped[str | None] = mapped_column(String(255))
+    nickname: Mapped[str | None] = mapped_column(String(80))
+    company: Mapped[str | None] = mapped_column(String(160))
+    contacts: Mapped[str | None] = mapped_column(Text)
+    avatar_url: Mapped[str | None] = mapped_column(Text)
     locale: Mapped[Language] = mapped_column(
         Enum(Language, native_enum=False, length=8, create_constraint=True, name="language"),
         default=Language.EN,

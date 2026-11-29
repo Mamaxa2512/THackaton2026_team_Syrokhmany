@@ -39,6 +39,59 @@ export const en = {
     missingEvents:
       'Some events were deleted in your calendar. They will not be recreated automatically; remove and re-add the slot to sync it again.',
   },
+  eventSchedule: {
+    countdown: {
+      day: {
+        one: 'Starts in {count} day',
+        other: 'Starts in {count} days',
+      },
+      hour: {
+        one: 'Starts in {count} hour',
+        other: 'Starts in {count} hours',
+      },
+      minute: {
+        one: 'Starts in {count} minute',
+        other: 'Starts in {count} minutes',
+      },
+    },
+  },
+  eventAnnouncementPopup: {
+    title: 'New announcement',
+    dismiss: 'Dismiss announcement',
+    viewUpdates: 'View updates',
+  },
+  eventSpeeches: {
+    title: 'Speeches & speakers',
+    description:
+      'View the full speech text, its schedule slot, and assigned speakers.',
+    open: 'View speeches & speakers',
+    loading: 'Loading speeches...',
+    error: 'Could not load the event speeches.',
+    empty: 'No talks or speaker-linked sessions have been added yet.',
+    scheduleEntry: 'Linked schedule entry',
+    speakers: 'Speakers',
+    noSpeakers: 'No speakers assigned yet.',
+    scriptTitle: 'Speech text',
+    scriptPlaceholder: 'Write the full text of this speech...',
+    scriptMissing: 'Speech text has not been added yet.',
+    saveScript: 'Save speech text',
+    savingScript: 'Saving speech text...',
+    savedNotice: 'Speech text saved.',
+    saveError: 'Could not save the speech text.',
+    formats: {
+      TALK: 'Talk',
+      WORKSHOP: 'Workshop',
+      PANEL: 'Panel',
+      ROUNDTABLE: 'Roundtable',
+      COMPETITION: 'Competition',
+      OTHER: 'Other',
+    },
+    roles: {
+      SPEAKER: 'Speaker',
+      MODERATOR: 'Moderator',
+      HOST: 'Host',
+    },
+  },
 } as const
 
 export type Dictionary = typeof en

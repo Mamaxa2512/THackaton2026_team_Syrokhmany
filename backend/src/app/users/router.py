@@ -10,8 +10,8 @@ from app.core.dependencies import ClockDep, SessionDep
 from app.users.schemas import (
     PushSubscriptionCreate,
     PushSubscriptionRead,
+    UserProfileRead,
     UserProfileUpdate,
-    UserRead,
 )
 from app.users.service import UserService
 
@@ -27,14 +27,14 @@ UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 @router.patch(
     "/users/me",
-    response_model=UserRead,
+    response_model=UserProfileRead,
     summary="Update the current user's profile",
 )
 async def update_my_profile(
     payload: UserProfileUpdate,
     user: CurrentUserDep,
     user_service: UserServiceDep,
-) -> UserRead:
+) -> UserProfileRead:
     return await user_service.update_profile(user.id, payload)
 
 

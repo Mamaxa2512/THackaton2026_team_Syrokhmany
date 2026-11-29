@@ -118,6 +118,7 @@ class Session(Base):
         primary_key=True,
     )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    speech_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     format: Mapped[SessionFormat] = mapped_column(
         Enum(
             SessionFormat,

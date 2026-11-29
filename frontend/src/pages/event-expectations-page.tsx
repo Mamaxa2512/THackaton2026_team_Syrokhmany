@@ -31,6 +31,7 @@ export function EventExpectationsPage() {
     e.preventDefault()
     try {
       await saveMutation.mutateAsync(expectation)
+      setDraft(null)
       showToast('Your event expectation was saved privately.', 'success')
     } catch (error) {
       showToast(

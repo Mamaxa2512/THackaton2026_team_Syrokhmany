@@ -329,6 +329,20 @@ class ParticipationRepository:
             )
         ).all()
 
+    async def list_user_ids_with_selections(
+        self,
+        agenda_item_ids: Sequence[UUID],
+    ) -> Sequence[UUID]:
+        if not agenda_item_ids:
+            return []
+        statement = (
+            select(AgendaSelection.user_id)
+            .where(AgendaSelection.agenda_item_id.in_(agenda_item_ids))
+            .distinct()
+            .order_by(AgendaSelection.user_id.asc())
+        )
+        return (await self._session.scalars(statement)).all()
+
     async def list_plan_selection_pairs(self) -> Sequence[tuple[UUID, UUID]]:
         """Return every (user_id, agenda_item_id) plan pair in a stable order."""
         statement = select(AgendaSelection.user_id, AgendaSelection.agenda_item_id).order_by(

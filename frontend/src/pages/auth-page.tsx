@@ -57,7 +57,7 @@ export function AuthPage() {
 
   const emailForm = useForm<z.infer<typeof emailSchema>>({
     resolver: zodResolver(emailSchema),
-    defaultValues: { email: 'name@telekom.com' },
+    defaultValues: { email: '' },
   })
 
   const registerForm = useForm<z.infer<typeof registerSchema>>({
@@ -72,7 +72,7 @@ export function AuthPage() {
 
   const passwordForm = useForm<z.infer<typeof passwordSchema>>({
     resolver: zodResolver(passwordSchema),
-    defaultValues: { email: 'admin@demo.telekom.test', password: '' },
+    defaultValues: { email: 'admin@example.com', password: '' },
   })
 
   const handleModeChange = (next: AuthMode) => {
@@ -143,7 +143,7 @@ export function AuthPage() {
           <p className="text-[14px] leading-relaxed text-muted-foreground">
             {mode === 'password'
               ? 'Organizers can sign in with email and password.'
-              : 'No password required — we send a one-time 8-digit code to your email.'}
+              : "Use any valid email address — we'll send a one-time 8-digit code there."}
           </p>
         </div>
 
@@ -179,7 +179,7 @@ export function AuthPage() {
               label="Email"
               type="email"
               autoComplete="email"
-              placeholder="name@telekom.com"
+              placeholder="you@example.com"
               error={emailForm.formState.errors.email?.message}
               {...emailForm.register('email')}
             />
@@ -216,7 +216,7 @@ export function AuthPage() {
               label="Email"
               type="email"
               autoComplete="email"
-              placeholder="alex.muller@telekom.com"
+              placeholder="alex@example.com"
               error={registerForm.formState.errors.email?.message}
               {...registerForm.register('email')}
             />
@@ -289,7 +289,7 @@ export function AuthPage() {
               label="Organizer email"
               type="email"
               autoComplete="email"
-              placeholder="admin@demo.telekom.test"
+              placeholder="admin@example.com"
               error={passwordForm.formState.errors.email?.message}
               {...passwordForm.register('email')}
             />

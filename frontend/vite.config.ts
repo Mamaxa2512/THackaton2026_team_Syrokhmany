@@ -1,8 +1,11 @@
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+const useHttps = process.env.VITE_HTTPS === 'true'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -16,6 +19,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    ...(useHttps ? [basicSsl()] : []),
     react(),
     tailwindcss(),
     VitePWA({

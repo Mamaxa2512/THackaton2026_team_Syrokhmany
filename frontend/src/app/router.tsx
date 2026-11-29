@@ -29,6 +29,11 @@ const EventOverviewPage = lazy(() =>
 const EventSchedulePage = lazy(() =>
   import('@/pages/event-schedule-page').then((m) => ({ default: m.EventSchedulePage })),
 )
+const EventSpeechesPage = lazy(() =>
+  import('@/pages/event-speeches-page').then((m) => ({
+    default: m.EventSpeechesPage,
+  })),
+)
 const EventUpdatesPage = lazy(() =>
   import('@/pages/event-updates-page').then((m) => ({ default: m.EventUpdatesPage })),
 )
@@ -54,6 +59,11 @@ const EventDetailsPage = lazy(() =>
 const OrganizerOverviewPage = lazy(() =>
   import('@/pages/organizer-overview-page').then((m) => ({
     default: m.OrganizerOverviewPage,
+  })),
+)
+const OrganizerAgendaPage = lazy(() =>
+  import('@/pages/organizer-agenda-page').then((m) => ({
+    default: m.OrganizerAgendaPage,
   })),
 )
 const OrganizerAttendancePage = lazy(() =>
@@ -84,6 +94,11 @@ const OrganizerSettingsPage = lazy(() =>
     default: m.OrganizerSettingsPage,
   })),
 )
+const OrganizerInvitationPage = lazy(() =>
+  import('@/pages/organizer-invitation-page').then((m) => ({
+    default: m.OrganizerInvitationPage,
+  })),
+)
 
 const router = createBrowserRouter([
   {
@@ -96,11 +111,13 @@ const router = createBrowserRouter([
       { path: 'notes', element: <NotesPage /> },
       { path: 'notes/:folderId', element: <NotesFolderPage /> },
       { path: 'profile', element: <ProfilePage /> },
+      { path: 'invitations/:invitationId', element: <OrganizerInvitationPage /> },
 
       // Attendee event routes
       { path: 'events/:slug', element: <EventOverviewPage /> },
       { path: 'events/:slug/now', element: <EventNowPage /> },
       { path: 'events/:slug/schedule', element: <EventSchedulePage /> },
+      { path: 'events/:slug/speeches', element: <EventSpeechesPage /> },
       { path: 'events/:slug/updates', element: <EventUpdatesPage /> },
       { path: 'events/:slug/pass', element: <EventPassPage /> },
       { path: 'events/:slug/feedback', element: <EventFeedbackPage /> },
@@ -110,6 +127,14 @@ const router = createBrowserRouter([
       // Organizer routes
       { path: 'organizer/events/new', element: <EventDetailsPage /> },
       { path: 'organizer/events/:slug', element: <OrganizerOverviewPage /> },
+      {
+        path: 'organizer/events/:slug/agenda',
+        element: <OrganizerAgendaPage />,
+      },
+      {
+        path: 'organizer/events/:slug/speeches',
+        element: <EventSpeechesPage />,
+      },
       {
         path: 'organizer/events/:slug/attendance',
         element: <OrganizerAttendancePage />,

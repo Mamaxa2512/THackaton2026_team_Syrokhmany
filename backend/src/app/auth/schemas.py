@@ -7,7 +7,7 @@ from pydantic import EmailStr, Field, model_validator
 
 from app.core.schemas import CamelModel
 from app.core.security import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
-from app.users.schemas import UserRead
+from app.users.schemas import UserProfileRead
 
 
 class VerificationCodeCreate(CamelModel):
@@ -31,7 +31,7 @@ class SessionCreate(CamelModel):
 
 
 class SessionRead(CamelModel):
-    user: UserRead
+    user: UserProfileRead
     expires_at: datetime
 
 

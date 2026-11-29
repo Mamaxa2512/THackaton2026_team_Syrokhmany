@@ -11,6 +11,7 @@ from app.agenda.schemas import (
     AgendaItemList,
     AgendaItemRead,
     AgendaItemUpdate,
+    EventSpeechList,
     SessionUpdate,
     SpeakerAssignment,
     SpeakerAssignmentWrite,
@@ -36,6 +37,26 @@ async def list_agenda_items(
 ) -> AgendaItemList:
     """Return a page of the event's agenda, including draft sessions."""
     return await agenda_service.list_agenda_items(
+        event_id,
+        user,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/events/{event_id}/speeches",
+    response_model=EventSpeechList,
+    summary="List event speeches for assigned staff and organizers",
+)
+async def list_event_speeches(
+    event_id: UUID,
+    agenda_service: AgendaServiceDep,
+    user: CurrentUserDep,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> EventSpeechList:
+    return await agenda_service.list_event_speeches(
         event_id,
         user,
         limit=limit,

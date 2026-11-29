@@ -1,10 +1,10 @@
 import { useParams } from 'react-router-dom'
 import type { UpdateChannelKey } from '@/entities/domain'
+import { useCurrentUser } from '@/features/auth/use-auth'
 import {
   useEventUpdates,
   useToggleUpdateChannel,
 } from '@/features/events/use-events'
-import { USE_MOCK_API } from '@/shared/api/config'
 import { formatRelativeLabel, formatTimeInTimezone, getUserTimezone } from '@/shared/lib/date'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
 import { Switch } from '@/shared/ui/switch'
@@ -47,7 +47,8 @@ const CHANNEL_LABEL: Record<UpdateChannelKey, string> = {
 export function EventUpdatesPage() {
   const { slug = '' } = useParams()
   const { showToast } = useToast()
-  const { data, isPending } = useEventUpdates(slug)
+  const { data, isPending, isError } = useEventUpdates(slug)
+  const { data: user } = useCurrentUser()
   const toggleChannel = useToggleUpdateChannel(slug)
   const userTz = getUserTimezone()
 
@@ -58,6 +59,14 @@ export function EventUpdatesPage() {
         onSuccess: () => {
           showToast(
             `${CHANNEL_LABEL[channel]} ${enabled ? 'enabled' : 'muted'}`,
+          )
+        },
+        onError: (error) => {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : 'Could not update notification preferences.',
+            'error',
           )
         },
       },
@@ -72,26 +81,6 @@ export function EventUpdatesPage() {
     return label
   }
 
-  if (!USE_MOCK_API) {
-    return (
-      <ScreenLayout
-        headerVariant="back"
-        title="Updates"
-        tabRole="attendee"
-        activeTab="updates"
-        eventSlug={slug}
-      >
-        <p
-          role="status"
-          className="mt-4 rounded-[16px] bg-surface p-4 text-[14px] text-muted-foreground"
-        >
-          Event update feeds and preferences are not supported by the connected
-          backend yet.
-        </p>
-      </ScreenLayout>
-    )
-  }
-
   return (
     <ScreenLayout
       headerVariant="back"
@@ -101,40 +90,44 @@ export function EventUpdatesPage() {
       eventSlug={slug}
     >
       <div className="space-y-5 pt-2">
-        <section className="space-y-2.5" aria-labelledby="channels-heading">
-          <h2
-            id="channels-heading"
-            className="text-[14px] font-medium text-muted-foreground"
-          >
-            Channels
-          </h2>
+        {user && (
+          <section className="space-y-2.5" aria-labelledby="channels-heading">
+            <h2
+              id="channels-heading"
+              className="text-[14px] font-medium text-muted-foreground"
+            >
+              Channels
+            </h2>
 
-          <div className="space-y-2.5">
-            {CHANNELS.map((channel) => {
-              const checked = data?.preferences[channel.key] ?? true
-              return (
-                <div
-                  key={channel.key}
-                  className="flex items-center justify-between gap-3 rounded-[16px] bg-surface p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="text-[16px] font-bold text-foreground">
-                      {channel.title}
-                    </p>
-                    <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
-                      {channel.description}
-                    </p>
+            <div className="space-y-2.5">
+              {CHANNELS.map((channel) => {
+                const checked =
+                  data?.preferences[channel.key] ??
+                  channel.key !== 'partnersOffers'
+                return (
+                  <div
+                    key={channel.key}
+                    className="flex items-center justify-between gap-3 rounded-[16px] bg-surface p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[16px] font-bold text-foreground">
+                        {channel.title}
+                      </p>
+                      <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                        {channel.description}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={checked}
+                      onChange={(next) => handleToggle(channel.key, next)}
+                      ariaLabel={`Toggle ${channel.title}`}
+                    />
                   </div>
-                  <Switch
-                    checked={checked}
-                    onChange={(next) => handleToggle(channel.key, next)}
-                    ariaLabel={`Toggle ${channel.title}`}
-                  />
-                </div>
-              )
-            })}
-          </div>
-        </section>
+                )
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="space-y-2.5" aria-labelledby="recent-heading">
           <h2
@@ -144,13 +137,22 @@ export function EventUpdatesPage() {
             Recent
           </h2>
 
+          {isError && (
+            <p
+              role="alert"
+              className="rounded-[16px] bg-surface p-4 text-[14px] text-destructive"
+            >
+              Could not load event updates.
+            </p>
+          )}
+
           {isPending && (
             <div className="h-[88px] animate-pulse rounded-[16px] bg-surface" />
           )}
 
           {!isPending && data && data.messages.length === 0 && (
             <div className="rounded-[16px] bg-surface p-5 text-center text-[14px] text-muted-foreground">
-              No updates yet. Important schedule changes appear here immediately.
+              No updates yet. Organizer announcements will appear here.
             </div>
           )}
 

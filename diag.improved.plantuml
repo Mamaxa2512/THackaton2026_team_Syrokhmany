@@ -13,6 +13,10 @@ package "Identity & Access" {
     - email: str <<unique>>
     - passwordHash: str
     - name: str
+    - nickname: str
+    - company: str
+    - contacts: text
+    - avatarUrl: text
     - locale: Language
     - timezone: str
     - globalRole: GlobalRole
@@ -145,6 +149,7 @@ package "Schedule" {
 
   class Session {
     - description: text
+    - speechText: text
     - format: SessionFormat
     - status: SessionStatus
     - language: Language
@@ -243,6 +248,31 @@ package "Notifications" {
     - channel: DeliveryChannel
     - sentAt: datetime
     - error: str
+    - createdAt: datetime
+  }
+
+  class EventUpdate {
+    - id: UUID
+    - audience: EventUpdateAudience
+    - channel: EventUpdateChannel
+    - title: str
+    - body: text
+    - createdAt: datetime
+  }
+
+  class EventUpdatePreference {
+    - scheduleChanges: bool
+    - reminders: bool
+    - announcements: bool
+    - partnersOffers: bool
+    - updatedAt: datetime
+  }
+
+  class EventBroadcastDelivery {
+    - channel: DeliveryChannel
+    - status: BroadcastDeliveryStatus
+    - sentAt: datetime
+    - error: text
     - createdAt: datetime
   }
 }
@@ -441,6 +471,22 @@ package "Enums" {
     EMAIL
   }
 
+  enum EventUpdateAudience {
+    ALL_REGISTERED
+    SESSION_PLANS
+  }
+
+  enum EventUpdateChannel {
+    ANNOUNCEMENT
+  }
+
+  enum BroadcastDeliveryStatus {
+    QUEUED
+    SENT
+    FAILED
+    CANCELLED
+  }
+
   enum CalendarProvider {
     GOOGLE
     MICROSOFT
@@ -542,6 +588,12 @@ User "1" --> "*" ScheduledNotification : receives
 ScheduledNotification "*" --> "0..1" Event : event
 ScheduledNotification "*" --> "0..1" AgendaItem : agendaItem
 ScheduledNotification "*" --> "0..1" Task : task
+Event "1" --> "*" EventUpdate : updates
+EventUpdate "*" --> "0..1" User : sender
+Event "1" --> "*" EventUpdatePreference : notificationPreferences
+EventUpdatePreference "*" --> "1" User : attendee
+EventUpdate "1" *-- "*" EventBroadcastDelivery : deliveries
+EventBroadcastDelivery "*" --> "1" User : recipient
 
 ' ---------- Calendars ----------
 
@@ -568,7 +620,8 @@ legend bottom
   food, services) — no claims, stock, reservations, or payments
   **Notifications:** email is the default channel; Web Push is optional
   and needs an installed PWA; per-slot push, one PLAN_DIGEST per event
-  day, changes/cancellations go out immediately; .ics attached to emails
+  day, changes/cancellations go out immediately; organizer broadcasts are
+  queued for the notification worker; .ics attached to emails
   **PWA:** installable + Web Push; no offline cache
   **Calendars:** one-way sync app → a dedicated external calendar;
   tokens encrypted at rest; external deletion is respected and never

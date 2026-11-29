@@ -1,6 +1,18 @@
 import jsQR from 'jsqr'
-import { Camera, CameraOff, RefreshCw, ShieldAlert } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Camera,
+  CameraOff,
+  ImagePlus,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react'
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/button'
 
@@ -29,6 +41,7 @@ type ScannerState =
 const SCAN_INTERVAL_MS = 180
 const DUPLICATE_COOLDOWN_MS = 2200
 const MAX_DECODE_DIMENSION = 640
+const MAX_PHOTO_DIMENSION = 1280
 
 export function QrScanner({
   active = true,
@@ -39,10 +52,12 @@ export function QrScanner({
 }: QrScannerProps) {
   const [state, setState] = useState<ScannerState>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [photoStatus, setPhotoStatus] = useState<string | null>(null)
   const [scanFlash, setScanFlash] = useState(false)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const timerRef = useRef<number | null>(null)
   const lastDecodedRef = useRef<{ value: string; at: number } | null>(null)
@@ -71,11 +86,12 @@ export function QrScanner({
   const startScanner = useCallback(async () => {
     stopStream()
     setErrorMessage(null)
+    setPhotoStatus(null)
 
     if (typeof window !== 'undefined' && !window.isSecureContext) {
       setState('insecure')
       setErrorMessage(
-        'Mobile browsers require HTTPS for camera access. Use an HTTPS tunnel (e.g. cloudflared or ngrok) on phone, or enter the code below.',
+        'Live video requires HTTPS on mobile. Scan from a camera photo below, or open the app over HTTPS.',
       )
       return
     }
@@ -86,7 +102,7 @@ export function QrScanner({
     ) {
       setState('unsupported')
       setErrorMessage(
-        'Camera API is not available in this browser. Paste or type the code below instead.',
+        'Live camera is not available in this browser. Scan from a photo or enter the pass code below.',
       )
       return
     }
@@ -182,21 +198,100 @@ export function QrScanner({
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         setState('denied')
         setErrorMessage(
-          'Camera permission was denied. Allow camera access in browser settings or enter the pass code below.',
+          'Camera permission was denied. Allow camera access in browser settings, scan from a photo, or enter the pass code below.',
         )
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         setState('unsupported')
         setErrorMessage(
-          'No camera detected on this device. Enter or paste the pass code below.',
+          'No camera detected on this device. Scan from a photo or enter the pass code below.',
         )
       } else {
         setState('denied')
         setErrorMessage(
-          'Could not start the camera right now. Try again or use manual entry below.',
+          'Could not start the camera right now. Try again, scan from a photo, or enter the pass code below.',
         )
       }
     }
   }, [stopOnScan, stopStream])
+
+  const handlePhotoCapture = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.type && !file.type.startsWith('image/')) {
+      setPhotoStatus('Choose an image file containing a QR code.')
+      return
+    }
+
+    setPhotoStatus('Reading QR from photo...')
+    const objectUrl = URL.createObjectURL(file)
+    const image = new Image()
+
+    image.onload = () => {
+      let payload: string | null
+      try {
+        const canvas = canvasRef.current
+        const context = canvas?.getContext('2d', { willReadFrequently: true })
+        if (!canvas || !context) {
+          throw new Error('Image processing is unavailable.')
+        }
+
+        const scale = Math.min(
+          1,
+          MAX_PHOTO_DIMENSION / Math.max(image.width, image.height),
+        )
+        const width = Math.max(1, Math.round(image.width * scale))
+        const height = Math.max(1, Math.round(image.height * scale))
+        canvas.width = width
+        canvas.height = height
+        context.drawImage(image, 0, 0, width, height)
+        const imageData = context.getImageData(0, 0, width, height)
+        payload =
+          jsQR(imageData.data, width, height, {
+            inversionAttempts: 'attemptBoth',
+          })?.data.trim() || null
+      } catch {
+        setPhotoStatus('Could not process this image. Try another photo.')
+        return
+      } finally {
+        URL.revokeObjectURL(objectUrl)
+      }
+
+      if (!payload) {
+        setPhotoStatus(
+          'No QR code found in photo. Move closer and make sure the QR is in focus.',
+        )
+        return
+      }
+
+      const now = Date.now()
+      if (
+        lastDecodedRef.current?.value === payload &&
+        now - lastDecodedRef.current.at < DUPLICATE_COOLDOWN_MS
+      ) {
+        setPhotoStatus('This QR code was just scanned.')
+        return
+      }
+
+      lastDecodedRef.current = { value: payload, at: now }
+      setPhotoStatus(null)
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(70)
+      }
+      if (stopOnScan) {
+        stopStream()
+        setState('paused')
+      }
+      onScanRef.current(payload)
+    }
+
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      setPhotoStatus('Could not read the selected image.')
+    }
+
+    image.src = objectUrl
+  }
 
   useEffect(() => {
     if (!active) {
@@ -223,17 +318,25 @@ export function QrScanner({
         className,
       )}
     >
-      {/* Hidden canvas used for jsQR frame decoding on iOS Safari & Android */}
       <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handlePhotoCapture}
+        className="hidden"
+        aria-label="Scan QR from camera photo"
+      />
 
-      <div className="relative h-[230px] w-full overflow-hidden bg-[#121216]">
+      <div className="relative min-h-[235px] w-full overflow-hidden bg-[#121216]">
         <video
           ref={videoRef}
           playsInline
           muted
           autoPlay
           className={cn(
-            'h-full w-full object-cover transition-opacity duration-200',
+            'h-[235px] w-full object-cover transition-opacity duration-200',
             isLive ? 'opacity-100' : 'opacity-0',
           )}
         />
@@ -262,7 +365,15 @@ export function QrScanner({
         )}
 
         {!isLive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
+          <div className="absolute inset-0 flex flex-col items-center justify-center px-5 py-4 text-center">
+            {photoStatus && (
+              <p
+                role="status"
+                className="mb-2 rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-medium text-amber-200"
+              >
+                {photoStatus}
+              </p>
+            )}
             {state === 'requesting' ? (
               <>
                 <span className="inline-flex h-12 w-12 animate-pulse items-center justify-center rounded-2xl bg-primary/20 text-primary">
@@ -283,14 +394,24 @@ export function QrScanner({
                 <p className="mt-3 text-[14px] font-semibold text-white">
                   Scanner paused
                 </p>
-                <div className="mt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                   <Button
+                    type="button"
                     variant="primary"
                     size="sm"
                     onClick={() => void startScanner()}
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     Scan another QR
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                    Scan from photo
                   </Button>
                 </div>
               </>
@@ -313,18 +434,28 @@ export function QrScanner({
                     {errorMessage}
                   </p>
                 )}
-                {state !== 'insecure' && (
-                  <div className="mt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                    Scan from camera photo
+                  </Button>
+                  {state !== 'insecure' && (
                     <Button
-                      variant="primary"
+                      type="button"
+                      variant="secondary"
                       size="sm"
                       onClick={() => void startScanner()}
                     >
                       <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                      Retry camera
+                      Retry
                     </Button>
-                  </div>
-                )}
+                  )}
+                </div>
               </>
             )}
           </div>

@@ -1,5 +1,7 @@
 import {
   CheckCircle2,
+  Megaphone,
+  Mic,
   MapPinCheckInside,
   QrCode as QrCodeIcon,
   RotateCcw,
@@ -9,7 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { EventAttendeeRecord } from '@/entities/domain'
 import { useCurrentUser } from '@/features/auth/use-auth'
 import {
@@ -24,6 +26,7 @@ import { USE_MOCK_API } from '@/shared/api/config'
 import { ApiError } from '@/shared/api/client'
 import { cn } from '@/shared/lib/cn'
 import { formatTimeInTimezone } from '@/shared/lib/date'
+import { useTranslation } from '@/shared/i18n'
 import { Avatar } from '@/shared/ui/avatar'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
@@ -39,8 +42,10 @@ type StatusFilter = 'ALL' | 'CHECKED_IN' | 'WAITING'
 
 export function OrganizerAttendancePage() {
   const { slug = '' } = useParams()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { showToast } = useToast()
+  const t = useTranslation()
 
   const { data: currentUser } = useCurrentUser()
   const { data: event } = useEventDetail(slug)
@@ -253,6 +258,26 @@ export function OrganizerAttendancePage() {
             live event records.
           </p>
         )}
+
+        <Button
+          variant="secondary"
+          fullWidth
+          onClick={() => navigate(`/organizer/events/${slug}/send`)}
+        >
+          <Megaphone className="h-4 w-4" aria-hidden="true" />
+          Send an announcement
+        </Button>
+
+        <Button
+          variant="secondary"
+          fullWidth
+          onClick={() =>
+            navigate(`/events/${slug}/speeches`)
+          }
+        >
+          <Mic className="h-4 w-4" aria-hidden="true" />
+          {t.eventSpeeches.open}
+        </Button>
 
         {isError && (
           <p

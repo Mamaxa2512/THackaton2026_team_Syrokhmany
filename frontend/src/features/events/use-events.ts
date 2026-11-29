@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { EventFeedbackPayload, UpdateChannelKey } from '@/entities/domain'
+import type {
+  AgendaItem,
+  EventFeedbackPayload,
+  UpdateChannelKey,
+} from '@/entities/domain'
 import {
   checkInParticipant,
   getEventAttendance,
@@ -7,6 +11,18 @@ import {
   setMyEventStaffPresence,
   undoCheckInParticipant,
 } from '@/shared/api/attendance'
+import {
+  addEventStaff,
+  listEventStaff,
+  type EventStaffCreatePayload,
+} from '@/shared/api/event-staff'
+import {
+  createAgendaItem,
+  listEventSpeeches,
+  listManagedAgenda,
+  updateAgendaSessionSpeech,
+  type AgendaItemCreatePayload,
+} from '@/shared/api/agenda'
 import {
   cancelEventRegistration,
   createEvent,
@@ -31,9 +47,9 @@ import {
   toggleAgendaSelection,
   updateEventChannelPreference,
 } from '@/shared/api/plan'
-import { USE_MOCK_API } from '@/shared/api/config'
 import { listMyManagedOrganizers } from '@/shared/api/organizers'
 import { noteFoldersKey } from '@/features/notes/use-notes'
+import { myOrganizersKey } from '@/features/organizers/use-organizers'
 
 export const eventsKeys = {
   all: ['events'] as const,
@@ -41,12 +57,15 @@ export const eventsKeys = {
   tasks: (slug: string) => ['events', 'tasks', slug] as const,
   updates: (slug: string) => ['events', 'updates', slug] as const,
   attendance: (slug: string) => ['events', 'attendance', slug] as const,
+  agenda: (eventId: string) => ['events', 'agenda', eventId] as const,
+  speeches: (eventId: string) => ['events', 'speeches', eventId] as const,
+  staff: (eventId: string) => ['events', 'staff', eventId] as const,
   feedbackSummary: (eventId: string) => ['events', 'feedback-summary', eventId] as const,
 }
 
 export function useMyOrganizers(enabled: boolean) {
   return useQuery({
-    queryKey: ['organizers', 'mine'],
+    queryKey: myOrganizersKey,
     queryFn: listMyManagedOrganizers,
     enabled,
   })
@@ -64,6 +83,98 @@ export function useEventDetail(slug: string | undefined) {
     queryKey: eventsKeys.detail(slug ?? ''),
     queryFn: () => getEventBySlug(slug ?? ''),
     enabled: Boolean(slug),
+  })
+}
+
+export function useManagedAgenda(eventId: string | undefined) {
+  return useQuery({
+    queryKey: eventsKeys.agenda(eventId ?? ''),
+    queryFn: () => listManagedAgenda(eventId ?? ''),
+    enabled: Boolean(eventId),
+  })
+}
+
+export function useEventSpeeches(eventId: string | undefined) {
+  return useQuery({
+    queryKey: eventsKeys.speeches(eventId ?? ''),
+    queryFn: () => listEventSpeeches(eventId ?? ''),
+    enabled: Boolean(eventId),
+  })
+}
+
+export function useUpdateAgendaSpeech(
+  slug: string,
+  eventId: string | undefined,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { sessionId: string; speechText: string | null }) => {
+      if (!eventId) throw new Error('Could not find this event.')
+      return updateAgendaSessionSpeech(payload.sessionId, payload.speechText)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.speeches(eventId ?? ''),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.agenda(eventId ?? ''),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.detail(slug),
+      })
+    },
+  })
+}
+
+export function useCreateAgendaItem(
+  eventId: string | undefined,
+  slug: string,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: AgendaItemCreatePayload) => {
+      if (!eventId) throw new Error('Could not find this event.')
+      return createAgendaItem(eventId, payload)
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<AgendaItem[]>(
+        eventsKeys.agenda(eventId ?? ''),
+        (current) =>
+          [...(current ?? []), created].sort(
+            (a, b) =>
+              new Date(a.timeSlot.startAt).getTime() -
+                new Date(b.timeSlot.startAt).getTime() ||
+              a.order - b.order,
+          ),
+      )
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.detail(slug),
+      })
+    },
+  })
+}
+
+export function useEventStaff(eventId: string | undefined) {
+  return useQuery({
+    queryKey: eventsKeys.staff(eventId ?? ''),
+    queryFn: () => listEventStaff(eventId ?? ''),
+    enabled: Boolean(eventId),
+  })
+}
+
+export function useAddEventStaff(eventId: string, slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: EventStaffCreatePayload) => {
+      if (!eventId) throw new Error('Could not find this event.')
+      return addEventStaff(eventId, payload)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.staff(eventId) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.attendance(slug) })
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+    },
   })
 }
 
@@ -132,7 +243,7 @@ export function useEventUpdates(slug: string | undefined) {
   return useQuery({
     queryKey: eventsKeys.updates(slug ?? ''),
     queryFn: () => getEventUpdates(slug ?? ''),
-    enabled: Boolean(slug) && USE_MOCK_API,
+    enabled: Boolean(slug),
   })
 }
 

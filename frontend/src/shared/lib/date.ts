@@ -139,6 +139,96 @@ export function getDayKeyInTimezone(isoDate: string, timeZone: string): string {
   }).format(new Date(isoDate))
 }
 
+interface ZonedDateTimeParts {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+  second: number
+}
+
+function getZonedDateTimeParts(date: Date, timeZone: string): ZonedDateTimeParts {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const part = (type: string) => {
+    const value = parts.find((item) => item.type === type)?.value
+    if (value === undefined) throw new RangeError(`Missing ${type} date part`)
+    return Number(value)
+  }
+
+  return {
+    year: part('year'),
+    month: part('month'),
+    day: part('day'),
+    hour: part('hour'),
+    minute: part('minute'),
+    second: part('second'),
+  }
+}
+
+function toUtcTimestamp(parts: ZonedDateTimeParts): number {
+  const date = new Date(0)
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day)
+  date.setUTCHours(parts.hour, parts.minute, parts.second, 0)
+  return date.getTime()
+}
+
+export function dateTimeLocalToIso(value: string, timeZone: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value)
+  if (!match) throw new RangeError('Enter a valid date and time')
+
+  const [, year, month, day, hour, minute] = match.map(Number)
+  const localParts = {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second: 0,
+  }
+  const wallTimestamp = toUtcTimestamp(localParts)
+  const normalized = new Date(wallTimestamp)
+  if (
+    normalized.getUTCFullYear() !== year ||
+    normalized.getUTCMonth() !== month - 1 ||
+    normalized.getUTCDate() !== day ||
+    normalized.getUTCHours() !== hour ||
+    normalized.getUTCMinutes() !== minute
+  ) {
+    throw new RangeError('Enter a valid date and time')
+  }
+
+  let timestamp = wallTimestamp
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const zonedParts = getZonedDateTimeParts(new Date(timestamp), timeZone)
+    const adjustment = wallTimestamp - toUtcTimestamp(zonedParts)
+    if (adjustment === 0) break
+    timestamp += adjustment
+  }
+
+  const resolved = getZonedDateTimeParts(new Date(timestamp), timeZone)
+  if (
+    resolved.year !== year ||
+    resolved.month !== month ||
+    resolved.day !== day ||
+    resolved.hour !== hour ||
+    resolved.minute !== minute
+  ) {
+    throw new RangeError(`That local time does not exist in ${timeZone}`)
+  }
+
+  return new Date(timestamp).toISOString()
+}
+
 /**
  * Returns duration between two timestamps in minutes.
  */
@@ -149,6 +239,59 @@ export function getDurationMinutes(startIso: string, endIso: string): number {
       (new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000,
     ),
   )
+}
+
+export function formatDurationMinutes(
+  durationMinutes: number,
+  locale = 'en-GB',
+): string {
+  const day = 24 * 60
+  const hour = 60
+  const unit =
+    durationMinutes >= day
+      ? 'day'
+      : durationMinutes >= hour
+        ? 'hour'
+        : 'minute'
+  const divisor = unit === 'day' ? day : unit === 'hour' ? hour : 1
+  const count = Math.max(1, Math.floor(durationMinutes / divisor))
+
+  return new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit,
+    unitDisplay: 'long',
+  }).format(count)
+}
+
+export type EventCountdown = {
+  count: number
+  unit: 'day' | 'hour' | 'minute'
+}
+
+export function getEventCountdown(
+  startIso: string,
+  now: Date = new Date(),
+): EventCountdown | null {
+  const millisecondsUntilStart =
+    new Date(startIso).getTime() - now.getTime()
+  if (!Number.isFinite(millisecondsUntilStart)) {
+    throw new RangeError('Event start time must be a valid ISO timestamp')
+  }
+  if (millisecondsUntilStart <= 0) return null
+
+  const hour = 60 * 60 * 1000
+  const day = 24 * hour
+
+  if (millisecondsUntilStart >= day) {
+    return { count: Math.floor(millisecondsUntilStart / day), unit: 'day' }
+  }
+  if (millisecondsUntilStart >= hour) {
+    return { count: Math.floor(millisecondsUntilStart / hour), unit: 'hour' }
+  }
+  return {
+    count: Math.max(1, Math.floor(millisecondsUntilStart / 60000)),
+    unit: 'minute',
+  }
 }
 
 /**

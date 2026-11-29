@@ -43,9 +43,10 @@ PUBLISHED_EVENT_SLUG = "telekom-tech-summit-2027"
 DRAFT_EVENT_SLUG = "telekom-cloud-workshop-2027"
 
 _USERS: tuple[tuple[str, str, str, GlobalRole], ...] = (
-    ("admin", "admin@demo.telekom.test", "Ada Admin", GlobalRole.ADMIN),
-    ("lead", "lead@demo.telekom.test", "Lea Lead", GlobalRole.USER),
-    ("staff", "staff@demo.telekom.test", "Sam Staff", GlobalRole.USER),
+    ("admin", "admin@example.com", "Ada Admin", GlobalRole.ADMIN),
+    ("lead", "lead@example.com", "Lea Lead", GlobalRole.USER),
+    ("staff", "staff@example.com", "Sam Staff", GlobalRole.USER),
+    ("attendee", "attendee@example.com", "Alex Attendee", GlobalRole.USER),
 )
 
 _MEMBERSHIPS: tuple[tuple[str, str, OrganizerRole], ...] = (
@@ -359,8 +360,11 @@ async def seed(session: AsyncSession) -> None:
     for key, email, name, role in _USERS:
         user_id = _seed_id(f"user:{key}")
         user_ids[key] = user_id
-        if await session.get(User, user_id) is None:
+        user = await session.get(User, user_id)
+        if user is None:
             missing_users.append((key, email, name, role))
+        elif user.email == f"{key}@demo.telekom.test":
+            user.email = email
 
     password_hash = hash_password(DEMO_PASSWORD) if missing_users else None
     for key, email, name, role in missing_users:
@@ -624,7 +628,8 @@ def main() -> None:
     asyncio.run(_run())
     print(
         "Demo data ready.\n"
-        "  users: admin@demo.telekom.test, lead@demo.telekom.test, staff@demo.telekom.test\n"
+        "  users: admin@example.com, lead@example.com, staff@example.com, "
+        "attendee@example.com\n"
         f"  password: {DEMO_PASSWORD}\n"
         f"  events: {PUBLISHED_EVENT_SLUG} (published), {DRAFT_EVENT_SLUG} (draft)"
     )

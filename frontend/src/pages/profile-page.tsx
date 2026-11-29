@@ -24,6 +24,50 @@ const LANGUAGE_LABELS: Record<Language, string> = {
   OTHER: 'Other',
 }
 
+const MAX_AVATAR_DATA_URL_LENGTH = 350_000
+const MAX_AVATAR_FILE_SIZE = 10 * 1024 * 1024
+const MAX_AVATAR_DIMENSION = 512
+
+async function createAvatarDataUrl(file: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPEG, PNG, or WebP image.')
+  }
+  if (file.size > MAX_AVATAR_FILE_SIZE) {
+    throw new Error('Choose an image smaller than 10 MB.')
+  }
+
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error('Could not read this image.'))
+      image.src = objectUrl
+    })
+    if (image.width * image.height > 40_000_000) {
+      throw new Error('This image is too large to process.')
+    }
+
+    const scale = Math.min(1, MAX_AVATAR_DIMENSION / Math.max(image.width, image.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Could not process this image.')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+    const avatar = canvas.toDataURL('image/jpeg', 0.82)
+    if (avatar.length > MAX_AVATAR_DATA_URL_LENGTH) {
+      throw new Error('Choose a smaller or simpler image.')
+    }
+    return avatar
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
 interface ProfileFormProps {
   user: User
 }
@@ -51,41 +95,34 @@ function ProfileForm({ user }: ProfileFormProps) {
 
   const detectedTz = getShortTimezoneName()
 
-  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatarUrl(reader.result)
-      }
+    e.target.value = ''
+    try {
+      setAvatarUrl(await createAvatarDataUrl(file))
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Could not process this image.',
+        'error',
+      )
     }
-    reader.readAsDataURL(file)
   }
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     try {
-      await updateProfileMutation.mutateAsync(
-        USE_MOCK_API
-          ? {
-              nickname,
-              name: fullName,
-              company,
-              contacts,
-              avatarUrl,
-              locale,
-              timezone: getUserTimezone(),
-              notificationsEnabled,
-              showNameToAttendees: showName,
-            }
-          : {
-              name: fullName.trim() || null,
-              locale,
-              timezone: getUserTimezone(),
-              notificationsEnabled,
-            },
-      )
+      await updateProfileMutation.mutateAsync({
+        nickname,
+        name: fullName.trim() || null,
+        company,
+        contacts,
+        avatarUrl,
+        locale,
+        timezone: getUserTimezone(),
+        notificationsEnabled,
+        ...(USE_MOCK_API ? { showNameToAttendees: showName } : {}),
+      })
       showToast('Profile saved', 'success')
     } catch (error) {
       showToast(
@@ -108,9 +145,9 @@ function ProfileForm({ user }: ProfileFormProps) {
           role="status"
           className="rounded-[14px] bg-surface px-4 py-3 text-[13px] text-muted-foreground"
         >
-          Name, language, time zone, and notification settings are saved to your
-          account. The remaining profile fields are not supported by the
-          connected backend.
+          Your name, nickname, company, contacts, photo, language, time zone,
+          and notification settings are saved to your account. Name visibility
+          is not available yet.
         </p>
       )}
 
@@ -126,19 +163,26 @@ function ProfileForm({ user }: ProfileFormProps) {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             onChange={handlePhotoChange}
-            disabled={!USE_MOCK_API}
             className="hidden"
           />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={!USE_MOCK_API}
             className="cursor-pointer text-[16px] font-semibold text-primary hover:underline"
           >
             Change photo
           </button>
+          {avatarUrl && (
+            <button
+              type="button"
+              onClick={() => setAvatarUrl(null)}
+              className="block cursor-pointer text-[14px] text-muted-foreground hover:text-foreground"
+            >
+              Remove photo
+            </button>
+          )}
         </div>
       </div>
 
@@ -146,15 +190,12 @@ function ProfileForm({ user }: ProfileFormProps) {
         label="Nickname"
         value={nickname}
         onChange={(e) => setNickname(e.target.value)}
-        placeholder="your_nickname"
-        disabled={!USE_MOCK_API}
       />
 
       <Input
         label="Full name"
         value={fullName}
         onChange={(e) => setFullName(e.target.value)}
-        placeholder="Your name"
       />
 
       <Input
@@ -168,16 +209,12 @@ function ProfileForm({ user }: ProfileFormProps) {
         label="Company"
         value={company}
         onChange={(e) => setCompany(e.target.value)}
-        placeholder="Deutsche Telekom"
-        disabled={!USE_MOCK_API}
       />
 
       <Input
         label="Contacts"
         value={contacts}
         onChange={(e) => setContacts(e.target.value)}
-        placeholder="linkedin.com/in/your-profile"
-        disabled={!USE_MOCK_API}
       />
 
       <div className="space-y-3.5 rounded-[16px] bg-surface p-4">

@@ -17,6 +17,7 @@ from app.users.repository import UserRepository
 from app.users.schemas import (
     PushSubscriptionCreate,
     PushSubscriptionRead,
+    UserProfileRead,
     UserProfileUpdate,
     UserRead,
 )
@@ -134,11 +135,17 @@ class UserService:
             raise NotFound("User not found", code="user_not_found")
         return UserRead.model_validate(user)
 
+    async def get_profile(self, user_id: UUID) -> UserProfileRead:
+        user = await self._repository.find_by_id(user_id)
+        if user is None:
+            raise NotFound("User not found", code="user_not_found")
+        return UserProfileRead.model_validate(user)
+
     async def update_profile(
         self,
         user_id: UUID,
         payload: UserProfileUpdate,
-    ) -> UserRead:
+    ) -> UserProfileRead:
         user = await self._repository.find_by_id(user_id)
         if user is None:
             raise NotFound("User not found", code="user_not_found")
@@ -150,7 +157,7 @@ class UserService:
         for field, value in updates.items():
             setattr(user, field, value)
         await self._session.flush()
-        return UserRead.model_validate(user)
+        return UserProfileRead.model_validate(user)
 
     async def list_users(self, user_ids: Sequence[UUID]) -> list[UserRead]:
         """Return users by id; missing rows are skipped."""

@@ -452,3 +452,44 @@ def render_day_digest(
         footer=_t(locale, "footer"),
     )
     return EmailContent(subject=subject, text_body="\n".join(lines), html_body=html_body)
+
+
+def render_event_broadcast(
+    recipient: EmailRecipient,
+    event: EventSummary,
+    body: str,
+    *,
+    app_url: str,
+) -> EmailContent:
+    """Render an organizer-authored announcement for one attendee."""
+    name = _display_name(recipient)
+    title = f"Event update: {event.title}"
+    url = _event_url(app_url, event.slug)
+    text_body = (
+        f"Hi {name},\n\n{event.title}\n\n{body}\n\n"
+        f"Open the event: {url}\n\nDigital Event Experience"
+    )
+    escaped_body = "<br>".join(escape(line) for line in body.splitlines())
+    html_body = _document_html(
+        title,
+        _paragraphs_html(
+            [
+                escape(f"Hi {name},"),
+                escaped_body,
+                f'<a href="{escape(url, quote=True)}">Open the event</a>',
+            ]
+        ),
+        footer="Digital Event Experience",
+    )
+    return EmailContent(subject=title, text_body=text_body, html_body=html_body)
+
+
+def render_event_broadcast_push(
+    event: EventSummary,
+    body: str,
+) -> tuple[str, str]:
+    """Return a compact push title and body for an organizer announcement."""
+    preview = body.strip()
+    if len(preview) > 280:
+        preview = f"{preview[:277].rstrip()}..."
+    return event.title, preview

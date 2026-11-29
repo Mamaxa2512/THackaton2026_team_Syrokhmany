@@ -4,12 +4,14 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { z } from 'zod'
 import type { EventStatus, EventType } from '@/entities/domain'
+import { useCurrentUser } from '@/features/auth/use-auth'
 import {
   useCreateEvent,
   useEventDetail,
   useMyOrganizers,
   useUpdateEvent,
 } from '@/features/events/use-events'
+import { useCreateOrganizer } from '@/features/organizers/use-organizers'
 import { USE_MOCK_API } from '@/shared/api/config'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
@@ -22,9 +24,9 @@ import { useToast } from '@/shared/ui/toast'
 
 const eventFormSchema = z
   .object({
-    title: z.string().trim().min(2, 'Enter an event name'),
+    title: z.string().trim().min(1, 'Enter an event name'),
     type: z.enum(['CONFERENCE', 'WORKSHOP', 'HACKATHON']),
-    description: z.string().trim(),
+    description: z.string().trim().min(1, 'Enter an event description'),
     startAt: z.string().min(1, 'Pick a start date and time'),
     endAt: z.string().min(1, 'Pick an end date and time'),
     venueName: z.string().trim(),
@@ -66,13 +68,14 @@ export function EventDetailsPage() {
   const { showToast } = useToast()
 
   const { data: existingEvent } = useEventDetail(slug)
+  const currentUserQuery = useCurrentUser()
   const createEventMutation = useCreateEvent()
+  const createOrganizerMutation = useCreateOrganizer()
   const updateEventMutation = useUpdateEvent(slug ?? '')
   const showOrganizerSelector = isCreateMode && !USE_MOCK_API
   const organizersQuery = useMyOrganizers(showOrganizerSelector)
   const organizers = organizersQuery.data ?? []
-  const soleOrganizer =
-    organizersQuery.data?.length === 1 ? organizersQuery.data[0] : undefined
+  const defaultOrganizer = organizers[0]
 
   const [locationSheetOpen, setLocationSheetOpen] = useState(false)
   const [defaultDates] = useState(getDefaultDates)
@@ -113,19 +116,19 @@ export function EventDetailsPage() {
   }, [existingEvent, form])
 
   useEffect(() => {
-    if (showOrganizerSelector && soleOrganizer) {
-      form.setValue('organizerId', soleOrganizer.id)
+    if (
+      showOrganizerSelector &&
+      defaultOrganizer &&
+      !form.getValues('organizerId')
+    ) {
+      form.setValue('organizerId', defaultOrganizer.id)
     }
-  }, [form, showOrganizerSelector, soleOrganizer])
+  }, [defaultOrganizer, form, showOrganizerSelector])
 
   const selectedType = useWatch({ control: form.control, name: 'type' })
   const selectedStatus = useWatch({ control: form.control, name: 'status' })
   const venueName = useWatch({ control: form.control, name: 'venueName' })
   const venueAddress = useWatch({ control: form.control, name: 'venueAddress' })
-  const selectedOrganizerId = useWatch({
-    control: form.control,
-    name: 'organizerId',
-  })
   const statusOptions: Array<{ value: EventStatus; label: string }> =
     isCreateMode
       ? [{ value: 'DRAFT', label: 'Draft' }]
@@ -142,29 +145,48 @@ export function EventDetailsPage() {
           : [{ value: 'CANCELLED', label: 'Cancelled' }]
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const payload = {
-      organizerId: showOrganizerSelector
-        ? values.organizerId || organizers[0]?.id
-        : undefined,
-      title: values.title,
-      type: values.type as EventType,
-      description: values.description,
-      startAt: new Date(values.startAt).toISOString(),
-      endAt: new Date(values.endAt).toISOString(),
-      venueName: values.venueName,
-      venueAddress: values.venueAddress,
-      status: isCreateMode ? ('DRAFT' as EventStatus) : values.status,
-    }
+    try {
+      let organizerId = values.organizerId || organizers[0]?.id
+      if (isCreateMode && showOrganizerSelector && !organizerId) {
+        const user = currentUserQuery.data
+        if (!user) {
+          throw new Error('Sign in before creating an event.')
+        }
+        const ownerName = user.name?.trim() || user.email.split('@')[0]
+        const organizer = await createOrganizerMutation.mutateAsync({
+          name: `${ownerName}'s event team`,
+          slug: `personal-events-${user.id.replaceAll('-', '').toLowerCase()}`,
+        })
+        organizerId = organizer.id
+      }
 
-    if (isCreateMode) {
-      const created = await createEventMutation.mutateAsync(payload)
-      showToast('Event saved as draft', 'success')
-      navigate(`/organizer/events/${created.slug}`, { replace: true })
-      return
-    }
+      const payload = {
+        organizerId: showOrganizerSelector ? organizerId : undefined,
+        title: values.title,
+        type: values.type as EventType,
+        description: values.description,
+        startAt: new Date(values.startAt).toISOString(),
+        endAt: new Date(values.endAt).toISOString(),
+        venueName: values.venueName,
+        venueAddress: values.venueAddress,
+        status: isCreateMode ? ('DRAFT' as EventStatus) : values.status,
+      }
 
-    await updateEventMutation.mutateAsync(payload)
-    showToast('Event details saved', 'success')
+      if (isCreateMode) {
+        const created = await createEventMutation.mutateAsync(payload)
+        showToast('Event saved as draft', 'success')
+        navigate(`/organizer/events/${created.slug}`, { replace: true })
+        return
+      }
+
+      await updateEventMutation.mutateAsync(payload)
+      showToast('Event details saved', 'success')
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Could not save the event.',
+        'error',
+      )
+    }
   })
 
   return (
@@ -239,12 +261,13 @@ export function EventDetailsPage() {
               </p>
             ) : organizersQuery.isError ? (
               <p role="alert" className="text-sm text-destructive">
-                Could not load your organizer teams. Refresh and try again.
+                Could not load your organizer teams. Saving will try to create
+                a new team for you.
               </p>
             ) : organizers.length === 0 ? (
-              <p role="alert" className="text-sm text-muted-foreground">
-                You need OWNER, ADMIN, or MANAGER access to an organizer team
-                before creating an event.
+              <p className="text-sm text-muted-foreground">
+                We’ll create your organizer team when you save. You’ll be its
+                owner and can invite teammates afterward.
               </p>
             ) : organizers.length === 1 ? (
               <>
@@ -297,15 +320,16 @@ export function EventDetailsPage() {
           variant="primary"
           fullWidth
           disabled={
-            createEventMutation.isPending || updateEventMutation.isPending
-            || (showOrganizerSelector &&
-              (organizersQuery.isPending ||
-                organizersQuery.isError ||
-                organizers.length === 0 ||
-                (organizers.length > 1 && !selectedOrganizerId)))
+            createEventMutation.isPending ||
+            createOrganizerMutation.isPending ||
+            updateEventMutation.isPending ||
+            (showOrganizerSelector &&
+              (organizersQuery.isPending || currentUserQuery.isPending))
           }
         >
-          {createEventMutation.isPending || updateEventMutation.isPending
+          {createEventMutation.isPending ||
+          createOrganizerMutation.isPending ||
+          updateEventMutation.isPending
             ? 'Saving...'
             : 'Save event'}
         </Button>

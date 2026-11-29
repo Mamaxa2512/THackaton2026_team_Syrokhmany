@@ -29,7 +29,7 @@ from app.core.security import (
     hash_session_token,
 )
 from app.users.models import User, UserStatus
-from app.users.schemas import UserRead
+from app.users.schemas import UserProfileRead, UserRead
 from app.users.service import UserService
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ INVALID_CREDENTIALS = (401, "invalid_credentials", "Invalid email or password.")
 
 @dataclass(frozen=True)
 class SessionIssued:
-    user: UserRead
+    user: UserProfileRead
     token: str
     expires_at: datetime
 
@@ -266,7 +266,7 @@ class AuthService:
             ip=ip,
         )
         return SessionIssued(
-            user=UserRead.model_validate(user),
+            user=UserProfileRead.model_validate(user),
             token=session_token,
             expires_at=expires_at,
         )

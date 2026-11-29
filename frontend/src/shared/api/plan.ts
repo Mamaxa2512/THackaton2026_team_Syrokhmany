@@ -4,9 +4,15 @@ import type {
   EventUpdateMessage,
   UpdateChannelKey,
 } from '@/entities/domain'
+import { getCurrentUser } from '@/shared/api/auth'
 import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
-import { getBackendEvent, selectedIds, type BackendPlan } from '@/shared/api/backend-events'
+import {
+  getBackendEvent,
+  resolveEventId,
+  selectedIds,
+  type BackendPlan,
+} from '@/shared/api/backend-events'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
 
 export function doSessionsOverlap(a: AgendaItem, b: AgendaItem): boolean {
@@ -99,6 +105,41 @@ const DEFAULT_PREFS: EventUpdateChannelPrefs = {
   partnersOffers: false,
 }
 
+interface BackendEventUpdate {
+  id: string
+  eventId: string
+  channel: 'ANNOUNCEMENT' | 'PARTNER'
+  title: string
+  body: string
+  sentAt: string
+}
+
+interface BackendEventUpdatePage {
+  items: BackendEventUpdate[]
+  total: number
+  limit: number
+  offset: number
+}
+
+interface BackendEventUpdatePreferences {
+  eventId: string
+  scheduleChanges: boolean
+  reminders: boolean
+  announcements: boolean
+  partnersOffers: boolean
+}
+
+function mapPreferences(
+  preferences: BackendEventUpdatePreferences,
+): EventUpdateChannelPrefs {
+  return {
+    scheduleChanges: preferences.scheduleChanges,
+    reminders: preferences.reminders,
+    announcements: preferences.announcements,
+    partnersOffers: preferences.partnersOffers,
+  }
+}
+
 export async function getEventUpdates(
   eventSlugOrId: string,
 ): Promise<EventUpdatesResponse> {
@@ -118,11 +159,33 @@ export async function getEventUpdates(
     return { preferences, messages }
   }
 
-  throw new ApiError(
-    501,
-    'EVENT_UPDATES_UNAVAILABLE',
-    'Event updates are not supported by the backend yet.',
-  )
+  const eventId = await resolveEventId(eventSlugOrId)
+  const [page, user] = await Promise.all([
+    apiRequest<BackendEventUpdatePage>(
+      `/events/${encodeURIComponent(eventId)}/notifications?limit=50&offset=0`,
+    ),
+    getCurrentUser(),
+  ])
+  const preferences = user
+    ? mapPreferences(
+        await apiRequest<BackendEventUpdatePreferences>(
+          `/events/${encodeURIComponent(eventId)}/notification-preferences`,
+        ),
+      )
+    : { ...DEFAULT_PREFS }
+
+  return {
+    preferences,
+    messages: page.items.map((item) => ({
+      id: item.id,
+      eventId: item.eventId,
+      channel: item.channel === 'PARTNER' ? 'partnersOffers' : 'announcements',
+      title: item.title,
+      body: item.body,
+      sentAt: item.sentAt,
+      isPartner: item.channel === 'PARTNER',
+    })),
+  }
 }
 
 export async function updateEventChannelPreference(
@@ -147,9 +210,11 @@ export async function updateEventChannelPreference(
     return next
   }
 
-  throw new ApiError(
-    501,
-    'EVENT_UPDATES_UNAVAILABLE',
-    'Event update preferences are not supported by the backend yet.',
+  const eventId = await resolveEventId(eventSlugOrId)
+  const updates: Partial<EventUpdateChannelPrefs> = { [channel]: enabled }
+  const preferences = await apiRequest<BackendEventUpdatePreferences>(
+    `/events/${encodeURIComponent(eventId)}/notification-preferences`,
+    { method: 'PATCH', body: updates },
   )
+  return mapPreferences(preferences)
 }

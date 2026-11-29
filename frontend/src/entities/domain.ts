@@ -195,6 +195,7 @@ export interface AgendaItem {
   status?: SessionStatus
   language?: Language
   onlineUrl?: string | null
+  speechText?: string | null
   room?: Room | null
   track?: Track | null
   speakers?: Array<{ speaker: Speaker; role: SpeakerRole }>
@@ -216,6 +217,7 @@ export interface EventTeamMember {
   userId: string
   name: string
   email: string
+  role?: EventRole
   roleLabel: string
   isOwner: boolean
   checkedInAt?: string | null

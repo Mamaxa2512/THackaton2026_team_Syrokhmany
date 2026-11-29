@@ -3,10 +3,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthPage } from '@/pages/auth-page'
+import { EventDetailsPage } from '@/pages/event-details-page'
 import { EventPassPage } from '@/pages/event-pass-page'
 import { EventSchedulePage } from '@/pages/event-schedule-page'
 import { HomePage } from '@/pages/home-page'
 import { OrganizerAttendancePage } from '@/pages/organizer-attendance-page'
+import { OrganizerSendPage } from '@/pages/organizer-send-page'
 import { OrganizerTasksPage } from '@/pages/organizer-tasks-page'
 import {
   checkInParticipant,
@@ -15,6 +17,7 @@ import {
 } from '@/shared/api/attendance'
 import { getCurrentUser, signOut } from '@/shared/api/auth'
 import {
+  listMyEvents,
   createEventTask,
   getEventBySlug,
   listEventTasks,
@@ -72,6 +75,46 @@ describe('DT Events prototype flows', () => {
     ).toBeInTheDocument()
   })
 
+  it('requires an event name and description before saving', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organizer/events/new" element={<EventDetailsPage />} />
+      </Routes>,
+      ['/organizer/events/new'],
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save event' }))
+
+    expect(await screen.findByText('Enter an event name')).toBeInTheDocument()
+    expect(screen.getByText('Enter an event description')).toBeInTheDocument()
+  })
+
+  it('saves an event to mock data when its name and description are provided', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organizer/events/new" element={<EventDetailsPage />} />
+      </Routes>,
+      ['/organizer/events/new'],
+    )
+
+    fireEvent.change(await screen.findByLabelText('Event name'), {
+      target: { value: 'Community Meetup' },
+    })
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'A meetup for local developers.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save event' }))
+
+    await waitFor(async () => {
+      const events = await listMyEvents()
+      expect(events.some((event) => event.title === 'Community Meetup')).toBe(true)
+    })
+
+    const savedEvent = await getEventBySlug('community-meetup')
+    expect(savedEvent?.description).toBe('A meetup for local developers.')
+    expect(savedEvent?.team.some((member) => member.isOwner)).toBe(true)
+  })
+
   it('auto-switches overlapping sessions on Schedule without modal', async () => {
     renderWithProviders(
       <Routes>
@@ -97,6 +140,26 @@ describe('DT Events prototype flows', () => {
       expect(apiButton).toHaveAttribute('aria-pressed', 'true')
       expect(edgeButton).toHaveAttribute('aria-pressed', 'false')
     })
+  })
+
+  it('shows the time remaining until an upcoming event on its schedule', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-29T04:34:00Z'))
+
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/events/:slug/schedule" element={<EventSchedulePage />} />
+        </Routes>,
+        ['/events/ai-hackathon-spring/schedule'],
+      )
+
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Starts in 103 days',
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('signs in a user via 8-digit email verification code', async () => {
@@ -245,6 +308,31 @@ describe('DT Events prototype flows', () => {
     expect(
       await screen.findByText('Last check-in: Jonas Lindner'),
     ).toBeInTheDocument()
+  })
+
+  it('lets event staff open the announcement composer from attendance', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/organizer/events/:slug/attendance"
+          element={<OrganizerAttendancePage />}
+        />
+        <Route
+          path="/organizer/events/:slug/send"
+          element={<OrganizerSendPage />}
+        />
+      </Routes>,
+      ['/organizer/events/telekom-dev-day/attendance'],
+    )
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Send an announcement' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Announcements' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Announcement')).toHaveValue('')
   })
 
   it('persists reordered note folders and notes', async () => {

@@ -14,6 +14,8 @@ from app.agenda.schemas import (
     AgendaItemList,
     AgendaItemRead,
     AgendaItemUpdate,
+    EventSpeechList,
+    EventSpeechRead,
     PublicEventDetail,
     RoomRead,
     SessionCreate,
@@ -82,6 +84,14 @@ class AgendaService:
             speakers=(AgendaService._to_assignments(session) if session is not None else []),
         )
 
+    @staticmethod
+    def _to_event_speech(item: AgendaItem) -> EventSpeechRead:
+        agenda_item = AgendaService._to_agenda_item(item)
+        return EventSpeechRead(
+            **agenda_item.model_dump(),
+            speech_text=item.session.speech_text if item.session is not None else None,
+        )
+
     async def _managed_event(
         self,
         event_id: UUID,
@@ -137,6 +147,10 @@ class AgendaService:
             agenda=[self._to_agenda_item(item) for item in agenda_items],
         )
 
+    async def list_public_agenda_item_ids(self, event_id: UUID) -> list[UUID]:
+        """Return agenda items visible on the public event page."""
+        return list(await self._repository.list_public_agenda_item_ids(event_id))
+
     async def list_planned_items(
         self,
         *,
@@ -170,6 +184,27 @@ class AgendaService:
         )
         return AgendaItemList(
             items=[self._to_agenda_item(item) for item in items],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_event_speeches(
+        self,
+        event_id: UUID,
+        user: UserRead,
+        *,
+        limit: int,
+        offset: int,
+    ) -> EventSpeechList:
+        await self._events.require_event_access(event_id, user)
+        items, total = await self._repository.list_event_speeches(
+            event_id,
+            limit=limit,
+            offset=offset,
+        )
+        return EventSpeechList(
+            items=[self._to_event_speech(item) for item in items],
             total=total,
             limit=limit,
             offset=offset,

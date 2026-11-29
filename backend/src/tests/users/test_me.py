@@ -29,6 +29,10 @@ async def test_returns_the_current_user(
     assert body["globalRole"] == "USER"
     assert body["status"] == "ACTIVE"
     assert body["notificationsEnabled"] is True
+    assert body["nickname"] is None
+    assert body["company"] is None
+    assert body["contacts"] is None
+    assert body["avatarUrl"] is None
     assert "emailVerifiedAt" in body
     assert "passwordHash" not in body
     assert "password_hash" not in body
@@ -110,6 +114,10 @@ async def test_updates_the_current_users_profile(
         headers=COOKIE,
         json={
             "name": "  Alex Example  ",
+            "nickname": "  alex  ",
+            "company": "  Example Inc.  ",
+            "contacts": "  example.com/alex  ",
+            "avatarUrl": "data:image/jpeg;base64,ZmFrZQ==",
             "locale": "SK",
             "timezone": "Europe/Bratislava",
             "notificationsEnabled": False,
@@ -118,10 +126,35 @@ async def test_updates_the_current_users_profile(
 
     assert_response(response, 200)
     assert response.json()["name"] == "Alex Example"
+    assert response.json()["nickname"] == "alex"
+    assert response.json()["company"] == "Example Inc."
+    assert response.json()["contacts"] == "example.com/alex"
+    assert response.json()["avatarUrl"] == "data:image/jpeg;base64,ZmFrZQ=="
     assert response.json()["locale"] == "SK"
     assert response.json()["timezone"] == "Europe/Bratislava"
     assert response.json()["notificationsEnabled"] is False
     assert user.name == "Alex Example"
+    assert user.nickname == "alex"
+    assert user.company == "Example Inc."
+    assert user.contacts == "example.com/alex"
+    assert user.avatar_url == "data:image/jpeg;base64,ZmFrZQ=="
+
+
+async def test_profile_update_rejects_non_image_avatar_data(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    user = await create_user(db_session, email="attendee@example.com")
+    await create_auth_session(db_session, user, token=TOKEN)
+
+    response = await client.patch(
+        "/api/v1/users/me",
+        headers=COOKIE,
+        json={"avatarUrl": "javascript:alert(1)"},
+    )
+
+    assert_response(response, 422)
+    assert user.avatar_url is None
 
 
 async def test_profile_update_rejects_unknown_timezone(

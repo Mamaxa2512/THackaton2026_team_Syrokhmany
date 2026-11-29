@@ -12,6 +12,7 @@ from app.events.perks_router import router as event_perks_router
 from app.events.router import router as events_router
 from app.events.venues_router import router as venues_router
 from app.notifications.registration_router import router as registration_router
+from app.notifications.updates_router import router as event_updates_router
 from app.organizers.router import router as organizers_router
 from app.participation.router import (
     expectations_router,
@@ -34,6 +35,7 @@ api_router.include_router(participation_router, prefix="/events", tags=["registr
 api_router.include_router(feedback_router, prefix="/events")
 api_router.include_router(questions_router, prefix="/events")
 api_router.include_router(expectations_router, prefix="/events")
+api_router.include_router(event_updates_router, prefix="/events", tags=["event updates"])
 api_router.include_router(events_router, prefix="/events", tags=["events"])
 api_router.include_router(public_event_router, prefix="/events", tags=["events"])
 api_router.include_router(events_manage_router)

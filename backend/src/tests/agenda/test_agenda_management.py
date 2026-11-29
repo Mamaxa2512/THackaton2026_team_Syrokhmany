@@ -628,6 +628,47 @@ async def test_update_session_rejects_room_from_another_venue(
     assert response.json()["error"]["code"] == "unknown_room"
 
 
+async def test_speech_text_is_private_to_event_staff_and_organizers(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    clock: FrozenClock,
+) -> None:
+    _, event = await create_managed_event(client, db_session, clock)
+    item, session = await create_session_item(db_session, event)
+    script = "Welcome to the event.\nToday we will explore the future of networks."
+
+    updated = await client.patch(
+        f"/api/v1/sessions/{session.agenda_item_id}",
+        json={"speechText": script},
+    )
+    assert_response(updated, 200)
+
+    speeches = await client.get(f"/api/v1/events/{event.id}/speeches")
+    assert_response(speeches, 200)
+    assert speeches.json()["items"][0]["id"] == str(item.id)
+    assert speeches.json()["items"][0]["speechText"] == script
+
+    public = await client.get(f"/api/v1/events/{event.slug}")
+    assert_response(public, 200)
+    assert "speechText" not in public.json()["agenda"][0]
+
+    await login(client, db_session, clock)
+    forbidden = await client.get(f"/api/v1/events/{event.id}/speeches")
+    assert_response(forbidden, 403)
+
+    staff = await login(client, db_session, clock)
+    await factories.create_event_staff(db_session, event, staff, role=EventRole.STAFF)
+    visible_to_staff = await client.get(f"/api/v1/events/{event.id}/speeches")
+    assert_response(visible_to_staff, 200)
+    assert visible_to_staff.json()["items"][0]["speechText"] == script
+
+    cannot_edit = await client.patch(
+        f"/api/v1/sessions/{session.agenda_item_id}",
+        json={"speechText": "Changed by staff"},
+    )
+    assert_response(cannot_edit, 403)
+
+
 async def test_session_speakers_attach_replace_list_and_detach(
     client: AsyncClient,
     db_session: AsyncSession,

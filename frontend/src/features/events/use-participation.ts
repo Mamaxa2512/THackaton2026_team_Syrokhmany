@@ -80,10 +80,8 @@ export function useSetMyEventExpectation(slug: string) {
   return useMutation({
     mutationFn: (expectation: string) =>
       setMyEventExpectation(slug, expectation),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: participationKeys.expectation(slug),
-      })
+    onSuccess: (expectation) => {
+      queryClient.setQueryData(participationKeys.expectation(slug), expectation)
     },
   })
 }

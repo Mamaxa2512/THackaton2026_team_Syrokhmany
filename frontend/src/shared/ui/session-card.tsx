@@ -1,6 +1,6 @@
 import type { AgendaItem } from '@/entities/domain'
 import { cn } from '@/shared/lib/cn'
-import { getDurationMinutes } from '@/shared/lib/date'
+import { formatDurationMinutes, getDurationMinutes } from '@/shared/lib/date'
 import { Avatar } from '@/shared/ui/avatar'
 
 export type SessionCardState = 'default' | 'selected' | 'dimmed'
@@ -18,7 +18,9 @@ export function SessionCard({
   onClick,
   compact = false,
 }: SessionCardProps) {
-  const duration = getDurationMinutes(item.timeSlot.startAt, item.timeSlot.endAt)
+  const duration = formatDurationMinutes(
+    getDurationMinutes(item.timeSlot.startAt, item.timeSlot.endAt),
+  )
   const speaker = item.speakers?.[0]?.speaker
   const isBreak = item.type === 'BREAK' || item.type === 'LOGISTICS'
   const trackColor = item.track?.color ?? '#8E8E93'
@@ -72,7 +74,7 @@ export function SessionCard({
         </p>
         <p className="mt-1.5 text-[13px] text-muted-foreground">
           {item.room ? `${item.room.name} · ` : ''}
-          {duration} min
+          {duration}
         </p>
       </div>
 

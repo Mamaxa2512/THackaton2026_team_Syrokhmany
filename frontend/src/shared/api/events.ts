@@ -539,7 +539,7 @@ export async function inviteTeammate(
 export async function sendEventNotification(
   eventId: string,
   payload: SendNotificationPayload,
-): Promise<{ deliveredTo: number }> {
+): Promise<{ recipientCount: number }> {
   if (USE_MOCK_API) {
     await mockDelay(200)
     const db = readMockDb()
@@ -556,23 +556,28 @@ export async function sendEventNotification(
       {
         id: `upd-${Date.now()}`,
         eventId: event.id,
-        channel:
-          payload.audience === 'SESSION_PLANS'
-            ? 'scheduleChanges'
-            : 'announcements',
+        channel: 'announcements',
         body: payload.message.trim(),
         sentAt: new Date().toISOString(),
       },
       ...db.updates,
     ]
     writeMockDb(db)
-    return { deliveredTo: deliveredTo ?? 0 }
+    return { recipientCount: deliveredTo ?? 0 }
   }
 
-  throw new ApiError(
-    501,
-    'EVENT_BROADCAST_UNAVAILABLE',
-    'Organizer broadcasts are not supported by the backend yet.',
+  const resolvedEventId = await resolveEventId(eventId)
+  return apiRequest<{ recipientCount: number }>(
+    `/events/${encodeURIComponent(resolvedEventId)}/notifications`,
+    {
+      method: 'POST',
+      body: {
+        audience: payload.audience,
+        body: payload.message,
+        sendEmail: payload.email,
+        sendWebPush: payload.webPush,
+      },
+    },
   )
 }
 

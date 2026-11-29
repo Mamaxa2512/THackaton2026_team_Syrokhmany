@@ -20,7 +20,7 @@ from app.core.dependencies import (
     SettingsDep,
 )
 from app.users.dependencies import UserServiceDep
-from app.users.schemas import PasswordUpdate, UserRead
+from app.users.schemas import PasswordUpdate, UserProfileRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 me_router = APIRouter(prefix="/users", tags=["users"])
@@ -203,9 +203,12 @@ async def delete_all_sessions(
     )
 
 
-@me_router.get("/me", response_model=UserRead)
-async def read_current_user(user: CurrentUserDep) -> UserRead:
-    return user
+@me_router.get("/me", response_model=UserProfileRead)
+async def read_current_user(
+    user: CurrentUserDep,
+    user_service: UserServiceDep,
+) -> UserProfileRead:
+    return await user_service.get_profile(user.id)
 
 
 @me_router.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)

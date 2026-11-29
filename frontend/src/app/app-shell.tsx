@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
+import { EventAnnouncementPopup } from './event-announcement-popup'
 
 function PageFallback() {
   return (
@@ -15,6 +16,7 @@ export function AppShell() {
       <Suspense fallback={<PageFallback />}>
         <Outlet />
       </Suspense>
+      <EventAnnouncementPopup />
       <ScrollRestoration />
     </div>
   )

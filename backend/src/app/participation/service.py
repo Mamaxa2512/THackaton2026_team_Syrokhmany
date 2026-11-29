@@ -189,6 +189,13 @@ class ParticipationService:
         user_ids = await self._repository.list_registered_user_ids(event_id)
         return await self._users.list_notifiable_users(user_ids)
 
+    async def list_user_ids_with_selections(
+        self,
+        agenda_item_ids: Sequence[UUID],
+    ) -> list[UUID]:
+        """Return distinct users with at least one of the selected agenda items."""
+        return list(await self._repository.list_user_ids_with_selections(agenda_item_ids))
+
     async def list_my_registrations(
         self,
         user_id: UUID,

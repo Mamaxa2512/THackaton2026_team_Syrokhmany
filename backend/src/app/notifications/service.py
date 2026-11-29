@@ -37,6 +37,7 @@ from app.notifications.templates import (
     render_slot_reminder,
     render_slot_reminder_push,
 )
+from app.notifications.updates_repository import EventUpdateRepository
 from app.participation.service import ParticipationService
 from app.users.service import PushTarget, UserService
 
@@ -73,6 +74,7 @@ class NotificationService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
         self._repository = NotificationRepository(session)
+        self._updates = EventUpdateRepository(session)
         self._agenda = AgendaService(session)
         self._events = EventService(session)
         self._participation = ParticipationService(session)
@@ -329,6 +331,12 @@ class NotificationService:
             event = await self._events.get_published_event_summary(item.event_id)
         except NotFound:
             return None
+        preferences = await self._updates.get_preferences(event.id, user.id)
+        if preferences is not None:
+            if (row.type == NotificationType.SLOT_REMINDER and not preferences.reminders) or (
+                row.type == NotificationType.SCHEDULE_CHANGE and not preferences.schedule_changes
+            ):
+                return None
         if not await self._participation.has_active_registration(
             user_id=row.user_id,
             event_id=event.id,

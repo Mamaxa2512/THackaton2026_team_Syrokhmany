@@ -1,8 +1,10 @@
 import {
   AlertCircle,
+  CalendarDays,
   Check,
   ChevronRight,
   Eye,
+  Mic,
   MessageCircle,
   QrCode,
   Users,
@@ -17,10 +19,12 @@ import {
 import { getEventPhase } from '@/shared/lib/date'
 import { RoleBadge } from '@/shared/ui/role-badge'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
+import { useTranslation } from '@/shared/i18n'
 
 export function OrganizerOverviewPage() {
   const { slug = '' } = useParams()
   const navigate = useNavigate()
+  const t = useTranslation()
   const { data: event, isPending } = useEventDetail(slug)
   const { data: tasks = [] } = useEventTasks(slug)
   const { data: attendance } = useEventAttendance(slug)
@@ -227,6 +231,27 @@ export function OrganizerOverviewPage() {
 
         <button
           type="button"
+          onClick={() => navigate(`/organizer/events/${event.slug}/agenda`)}
+          className="card-elevated flex w-full cursor-pointer items-center justify-between rounded-[18px] border border-black/[0.045] bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 active:scale-[0.99]"
+        >
+          <span className="flex items-center gap-2">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] bg-primary-soft text-primary">
+              <CalendarDays className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-[16px] font-bold text-foreground">
+                Agenda and schedule
+              </span>
+              <span className="block text-[12px] text-muted-foreground">
+                Add sessions and time slots
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => navigate(`/organizer/events/${event.slug}/questions`)}
           className="card-elevated flex w-full cursor-pointer items-center justify-between rounded-[18px] border border-black/[0.045] bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 active:scale-[0.99]"
         >
@@ -240,6 +265,29 @@ export function OrganizerOverviewPage() {
               </span>
               <span className="block text-[12px] text-muted-foreground">
                 Reply privately to registered attendees
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            navigate(`/organizer/events/${event.slug}/speeches`)
+          }
+          className="card-elevated flex w-full cursor-pointer items-center justify-between rounded-[18px] border border-black/[0.045] bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 active:scale-[0.99]"
+        >
+          <span className="flex items-center gap-2">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] bg-primary-soft text-primary">
+              <Mic className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-[16px] font-bold text-foreground">
+                {t.eventSpeeches.title}
+              </span>
+              <span className="block text-[12px] text-muted-foreground">
+                {t.eventSpeeches.description}
               </span>
             </span>
           </span>

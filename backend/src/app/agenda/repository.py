@@ -8,7 +8,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.agenda.enums import SessionStatus
+from app.agenda.enums import SessionFormat, SessionStatus
 from app.agenda.models import (
     AgendaItem,
     Session,
@@ -57,6 +57,22 @@ class AgendaRepository:
         )
         return (await self._session.scalars(statement)).all()
 
+    async def list_public_agenda_item_ids(self, event_id: UUID) -> Sequence[UUID]:
+        statement = (
+            select(AgendaItem.id)
+            .join(TimeSlot, TimeSlot.agenda_item_id == AgendaItem.id)
+            .outerjoin(Session, Session.agenda_item_id == AgendaItem.id)
+            .where(AgendaItem.event_id == event_id)
+            .where(
+                or_(
+                    Session.agenda_item_id.is_(None),
+                    Session.status != SessionStatus.DRAFT,
+                )
+            )
+            .order_by(AgendaItem.order.asc(), AgendaItem.id.asc())
+        )
+        return (await self._session.scalars(statement)).all()
+
     async def list_manage_agenda(
         self,
         event_id: UUID,
@@ -73,6 +89,43 @@ class AgendaRepository:
         statement = (
             self._agenda_statement()
             .where(AgendaItem.event_id == event_id)
+            .order_by(
+                TimeSlot.start_at.asc(),
+                AgendaItem.order.asc(),
+                AgendaItem.id.asc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+        items = (await self._session.scalars(statement)).all()
+        return items, total or 0
+
+    async def list_event_speeches(
+        self,
+        event_id: UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[AgendaItem], int]:
+        has_speakers = (
+            select(SessionSpeaker.session_id)
+            .where(SessionSpeaker.session_id == AgendaItem.id)
+            .exists()
+        )
+        filters = (
+            AgendaItem.event_id == event_id,
+            or_(Session.format == SessionFormat.TALK, has_speakers),
+        )
+        total = await self._session.scalar(
+            select(func.count())
+            .select_from(AgendaItem)
+            .join(Session, Session.agenda_item_id == AgendaItem.id)
+            .where(*filters)
+        )
+        statement = (
+            self._agenda_statement()
+            .join(Session, Session.agenda_item_id == AgendaItem.id)
+            .where(*filters)
             .order_by(
                 TimeSlot.start_at.asc(),
                 AgendaItem.order.asc(),

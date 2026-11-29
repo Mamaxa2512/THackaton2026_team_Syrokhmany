@@ -23,9 +23,7 @@ export function OrganizerSendPage() {
   const [audience, setAudience] = useState<AudienceMode>('ALL_REGISTERED')
   const [emailEnabled, setEmailEnabled] = useState(true)
   const [pushEnabled, setPushEnabled] = useState(true)
-  const [message, setMessage] = useState(
-    'Room change: Edge AI workshop moves to Lab 3 at 10:30.',
-  )
+  const [message, setMessage] = useState('')
 
   const recipientCount =
     audience === 'ALL_REGISTERED'
@@ -33,7 +31,6 @@ export function OrganizerSendPage() {
       : (event?.inPlansCount ?? (USE_MOCK_API ? 412 : null))
 
   const canSend =
-    USE_MOCK_API &&
     message.trim().length > 0 &&
     (emailEnabled || pushEnabled) &&
     !sendMutation.isPending
@@ -41,38 +38,29 @@ export function OrganizerSendPage() {
   const handleSend = async (e: FormEvent) => {
     e.preventDefault()
     if (!canSend) return
-    const result = await sendMutation.mutateAsync({
-      audience,
-      email: emailEnabled,
-      webPush: pushEnabled,
-      message,
-    })
-    showToast(`Notification sent to ${result.deliveredTo} attendees`, 'success')
-  }
-
-  if (!USE_MOCK_API) {
-    return (
-      <ScreenLayout
-        headerVariant="back"
-        title="Send notification"
-        tabRole="organizer"
-        activeTab="send"
-        eventSlug={slug}
-      >
-        <p
-          role="status"
-          className="mt-4 rounded-[16px] bg-surface p-4 text-[14px] text-muted-foreground"
-        >
-          Organizer broadcasts are not supported by the connected backend yet.
-        </p>
-      </ScreenLayout>
-    )
+    try {
+      const result = await sendMutation.mutateAsync({
+        audience,
+        email: emailEnabled,
+        webPush: pushEnabled,
+        message,
+      })
+      showToast(
+        `Announcement queued for ${result.recipientCount} attendees`,
+        'success',
+      )
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Could not queue the update.',
+        'error',
+      )
+    }
   }
 
   return (
     <ScreenLayout
       headerVariant="back"
-      title="Send notification"
+      title="Announcements"
       tabRole="organizer"
       activeTab="send"
       eventSlug={slug}
@@ -84,14 +72,18 @@ export function OrganizerSendPage() {
           onClick={handleSend}
         >
           {sendMutation.isPending
-            ? 'Sending...'
-            : `Send to ${recipientCount} attendees`}
+            ? 'Queueing announcement...'
+            : recipientCount === null
+              ? 'Queue announcement'
+              : `Queue announcement for ${recipientCount} attendees`}
         </Button>
       }
     >
       <form onSubmit={handleSend} className="space-y-4 pt-2">
         <p className="text-[14px] leading-snug text-muted-foreground">
-          Sent by email. Web Push goes to attendees who opted in.
+          Announcements appear in the event feed immediately. By default, the
+          audience is all registered attendees. Email and Web Push deliveries
+          respect attendee preferences; push requires an active subscription.
         </p>
 
         <div className="space-y-2">
@@ -134,11 +126,11 @@ export function OrganizerSendPage() {
         </div>
 
         <Textarea
-          label="Message"
+          label="Announcement"
           rows={3}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Write an update for attendees..."
+          placeholder="Write an announcement for attendees..."
         />
 
         <section className="space-y-2">
@@ -154,10 +146,7 @@ export function OrganizerSendPage() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-bold text-foreground">
-                {event?.title ?? 'Telekom Developer Day'} ·{' '}
-                {audience === 'SESSION_PLANS'
-                  ? 'Schedule change'
-                  : 'Announcement'}
+                {event?.title ?? 'Telekom Developer Day'} · Announcement
               </p>
               <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
                 {message.trim() || 'Your notification message preview...'}

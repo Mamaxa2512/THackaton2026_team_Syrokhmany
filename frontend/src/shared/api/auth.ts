@@ -182,7 +182,11 @@ export async function updateProfile(
   return apiRequest<User>('/users/me', {
     method: 'PATCH',
     body: {
+      nickname: payload.nickname,
       name: payload.name,
+      company: payload.company,
+      contacts: payload.contacts,
+      avatarUrl: payload.avatarUrl,
       locale: payload.locale,
       timezone: payload.timezone ?? getUserTimezone(),
       notificationsEnabled: payload.notificationsEnabled,

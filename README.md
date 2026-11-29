@@ -119,6 +119,13 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 
+After queueing test email, push, digest, reminder, or organizer broadcast
+deliveries, run the one-shot notification worker (from `backend/src`):
+
+```bash
+uv run python -m app.notifications
+```
+
 ### Demo data
 
 After applying migrations, seed a deterministic demo dataset. The commands below
@@ -131,24 +138,25 @@ uv run alembic upgrade head
 uv run python -m app.seed
 ```
 
-The command is idempotent: it only inserts rows that are missing, so running it
-again does not duplicate anything.
+The command is idempotent: it inserts missing rows, repairs legacy reserved
+demo email addresses, and does not duplicate seeded data.
 
 > **Warning:** the seed creates a known admin credential
-> (`admin@demo.telekom.test` / `Demo1234!`). Use it only against a local
+> (`admin@example.com` / `Demo1234!`). Use it only against a local
 > development database.
 
-The seed expects a migrated, seed-managed database: if `admin@demo.telekom.test`
+The seed expects a migrated, seed-managed database: if `admin@example.com`
 or the demo event slugs already exist with different IDs, start from a clean
 database.
 
 | Email | Name | Role |
 |---|---|---|
-| `admin@demo.telekom.test` | Ada Admin | Global admin, organizer owner |
-| `lead@demo.telekom.test` | Lea Lead | Organizer manager |
-| `staff@demo.telekom.test` | Sam Staff | Organizer member |
+| `admin@example.com` | Ada Admin | Global admin, organizer owner |
+| `lead@example.com` | Lea Lead | Organizer manager |
+| `staff@example.com` | Sam Staff | Organizer member |
+| `attendee@example.com` | Alex Attendee | Attendee, no organizer membership |
 
-All three accounts use the password `Demo1234!`.
+All four accounts use the password `Demo1234!`.
 
 Seeded events: `telekom-tech-summit-2027` (published, public conference with
 agenda, speakers, perks and tasks) and `telekom-cloud-workshop-2027` (draft,
@@ -163,3 +171,8 @@ bun run dev
 
 Local `bun run dev` talks to `http://localhost:8000/api/v1`; the Docker image uses the
 same-origin `/api/v1` path instead.
+
+To test camera scanning from a phone on the same trusted network, run `bun run dev:https`
+and open the HTTPS network URL printed by Vite. The development certificate may need to
+be accepted by the phone's browser. Use a trusted HTTPS tunnel if the device does not
+accept the local certificate.

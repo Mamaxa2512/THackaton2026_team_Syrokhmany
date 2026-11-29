@@ -145,13 +145,55 @@ async def test_seed_keeps_the_workshop_as_a_private_draft(db_session: AsyncSessi
 async def test_seeded_admin_has_an_active_password_account(db_session: AsyncSession) -> None:
     await seed(db_session)
 
-    admin = await db_session.scalar(select(User).where(User.email == "admin@demo.telekom.test"))
+    admin = await db_session.scalar(select(User).where(User.email == "admin@example.com"))
 
     assert admin is not None
     assert admin.global_role == GlobalRole.ADMIN
     assert admin.status == UserStatus.ACTIVE
     assert admin.password_hash is not None
     assert password_matches(DEMO_PASSWORD, admin.password_hash)
+
+
+async def test_seeded_attendee_and_staff_have_distinct_access(db_session: AsyncSession) -> None:
+    await seed(db_session)
+
+    attendee = await db_session.scalar(select(User).where(User.email == "attendee@example.com"))
+    staff = await db_session.scalar(select(User).where(User.email == "staff@example.com"))
+
+    assert attendee is not None
+    assert attendee.status == UserStatus.ACTIVE
+    assert attendee.password_hash is not None
+    assert password_matches(DEMO_PASSWORD, attendee.password_hash)
+    assert (
+        await db_session.scalar(
+            select(OrganizerMembership).where(OrganizerMembership.user_id == attendee.id)
+        )
+        is None
+    )
+
+    assert staff is not None
+    assert staff.status == UserStatus.ACTIVE
+    assert staff.password_hash is not None
+    assert password_matches(DEMO_PASSWORD, staff.password_hash)
+    assert (
+        await db_session.scalar(
+            select(OrganizerMembership).where(OrganizerMembership.user_id == staff.id)
+        )
+        is not None
+    )
+
+
+async def test_seed_repairs_legacy_reserved_demo_email(db_session: AsyncSession) -> None:
+    await seed(db_session)
+    admin = await db_session.scalar(select(User).where(User.email == "admin@example.com"))
+    assert admin is not None
+
+    admin.email = "admin@demo.telekom.test"
+    await db_session.flush()
+
+    await seed(db_session)
+
+    assert admin.email == "admin@example.com"
 
 
 async def test_seed_restores_missing_child_rows_without_duplicating(

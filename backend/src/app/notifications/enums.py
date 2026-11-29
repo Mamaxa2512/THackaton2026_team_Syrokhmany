@@ -24,3 +24,19 @@ class NotificationStatus(StrEnum):
 class DeliveryChannel(StrEnum):
     PUSH = "PUSH"
     EMAIL = "EMAIL"
+
+
+class EventUpdateAudience(StrEnum):
+    ALL_REGISTERED = "ALL_REGISTERED"
+    SESSION_PLANS = "SESSION_PLANS"
+
+
+class EventUpdateChannel(StrEnum):
+    ANNOUNCEMENT = "ANNOUNCEMENT"
+
+
+class BroadcastDeliveryStatus(StrEnum):
+    QUEUED = "QUEUED"
+    SENT = "SENT"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"

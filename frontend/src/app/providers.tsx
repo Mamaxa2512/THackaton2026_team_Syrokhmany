@@ -12,6 +12,8 @@ const queryClient = new QueryClient({
       gcTime: 1000 * 60 * 60 * 24,
       networkMode: 'offlineFirst',
       retry: 1,
+      refetchInterval: 5_000,
+      refetchIntervalInBackground: false,
     },
   },
 })

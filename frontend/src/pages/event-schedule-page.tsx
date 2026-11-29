@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { AgendaItem } from '@/entities/domain'
 import {
@@ -6,10 +6,12 @@ import {
   useToggleAgendaSelection,
 } from '@/features/events/use-events'
 import { doSessionsOverlap } from '@/shared/api/plan'
+import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import {
   formatDayChip,
   formatTimeInTimezone,
+  getEventCountdown,
   getDayKeyInTimezone,
 } from '@/shared/lib/date'
 import { buildIcsContent, triggerFileDownload } from '@/shared/lib/export'
@@ -21,12 +23,19 @@ import { useToast } from '@/shared/ui/toast'
 
 export function EventSchedulePage() {
   const { slug = '' } = useParams()
+  const t = useTranslation()
   const { showToast } = useToast()
   const { data: event, isPending } = useEventDetail(slug)
   const toggleMutation = useToggleAgendaSelection(slug)
 
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null)
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null)
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   const dayTabs = useMemo(() => {
     if (!event) return []
@@ -41,6 +50,15 @@ export function EventSchedulePage() {
   }, [event])
 
   const effectiveDayKey = selectedDayKey ?? dayTabs[0]?.key ?? null
+  const countdown =
+    event && event.status !== 'CANCELLED'
+      ? getEventCountdown(event.startAt, now)
+      : null
+  const countdownLabel = countdown
+    ? t.eventSchedule.countdown[countdown.unit][
+        countdown.count === 1 ? 'one' : 'other'
+      ].replace('{count}', String(countdown.count))
+    : null
 
   const groupedByTime = useMemo(() => {
     if (!event) return []
@@ -154,6 +172,16 @@ export function EventSchedulePage() {
       }
     >
       <div className="space-y-4 pt-2">
+        {countdownLabel && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="w-fit rounded-full border border-primary/15 bg-primary/5 px-3 py-1.5 text-[13px] font-semibold text-primary"
+          >
+            {countdownLabel}
+          </p>
+        )}
+
         {dayTabs.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {dayTabs.map((day) => (

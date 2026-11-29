@@ -95,6 +95,17 @@ class AgendaItemRead(CamelModel):
     speakers: list[SpeakerAssignment] = Field(default_factory=list)
 
 
+class EventSpeechRead(AgendaItemRead):
+    speech_text: str | None = None
+
+
+class EventSpeechList(CamelModel):
+    items: list[EventSpeechRead]
+    total: int
+    limit: int
+    offset: int
+
+
 class SessionCreate(CamelModel):
     description: str | None = Field(default=None, max_length=10000)
     format: SessionFormat | None = None
@@ -107,6 +118,7 @@ class SessionCreate(CamelModel):
 
 class SessionUpdate(CamelModel):
     description: str | None = Field(default=None, max_length=10000)
+    speech_text: str | None = Field(default=None, max_length=100000)
     format: SessionFormat | None = None
     status: SessionStatus | None = None
     language: Language | None = None

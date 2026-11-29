@@ -1,4 +1,4 @@
-"""Run the plan digest, reconcile reminders and deliver due notifications."""
+"""Run the plan digest and deliver due plan notifications and broadcasts."""
 
 import argparse
 import asyncio
@@ -13,6 +13,7 @@ from app.core.webpush import DisabledWebPushSender, PyWebPushSender
 from app.db.session import get_sessionmaker
 from app.notifications.digest import DigestService
 from app.notifications.service import NotificationService
+from app.notifications.updates_service import EventUpdateService
 
 
 def _current(now: datetime | None) -> datetime:
@@ -63,10 +64,22 @@ async def _run(day: date, now: datetime | None) -> None:
         )
     print(f"delivery: sent={delivery.sent} failed={delivery.failed} cancelled={delivery.cancelled}")
 
+    async with sessionmaker() as session:
+        broadcasts = await EventUpdateService(session).deliver_queued(
+            now=_current(now),
+            settings=settings,
+            email_sender=email_sender,
+            push_sender=push_sender,
+        )
+    print(
+        f"broadcast delivery: sent={broadcasts.sent} "
+        f"failed={broadcasts.failed} cancelled={broadcasts.cancelled}"
+    )
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Send the digest, reconcile plan reminders and deliver them."
+        description="Send the digest, reconcile plan notifications and deliver queued updates."
     )
     parser.add_argument("--date", type=date.fromisoformat, default=date.today())
     parser.add_argument("--now", type=datetime.fromisoformat, default=None)

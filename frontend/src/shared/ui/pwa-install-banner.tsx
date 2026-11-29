@@ -1,4 +1,4 @@
-import { Download, Share, X } from 'lucide-react'
+import { Download, MoreVertical, Share, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -26,9 +26,17 @@ function isIosBrowser(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent)
 }
 
+function isAndroidBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /android/i.test(navigator.userAgent)
+}
+
 export function PwaInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
+  const [installed, setInstalled] = useState<boolean>(() =>
+    isRunningStandalone(),
+  )
   const [dismissed, setDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true
     try {
@@ -38,28 +46,35 @@ export function PwaInstallBanner() {
     }
   })
 
-  const standalone = isRunningStandalone()
   const ios = isIosBrowser()
+  const android = isAndroidBrowser()
+  const isSecure = typeof window === 'undefined' || window.isSecureContext
 
   useEffect(() => {
-    if (standalone || dismissed) return
+    if (installed || dismissed) return
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault()
       setDeferredPrompt(event as BeforeInstallPromptEvent)
     }
+    const handleAppInstalled = () => {
+      setInstalled(true)
+      setDeferredPrompt(null)
+    }
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    window.addEventListener('appinstalled', handleAppInstalled)
     return () => {
       window.removeEventListener(
         'beforeinstallprompt',
         handleBeforeInstallPrompt,
       )
+      window.removeEventListener('appinstalled', handleAppInstalled)
     }
-  }, [dismissed, standalone])
+  }, [dismissed, installed])
 
-  if (standalone || dismissed) return null
-  if (!deferredPrompt && !ios) return null
+  if (installed || dismissed) return null
+  if (!deferredPrompt && !ios && !android) return null
 
   const handleDismiss = () => {
     setDismissed(true)
@@ -76,6 +91,7 @@ export function PwaInstallBanner() {
     const choice = await deferredPrompt.userChoice
     if (choice.outcome === 'accepted') {
       handleDismiss()
+      setInstalled(true)
     }
     setDeferredPrompt(null)
   }
@@ -100,11 +116,24 @@ export function PwaInstallBanner() {
             <p className="truncate text-[12px] text-muted-foreground">
               Install for full-screen PWA & offline schedule
             </p>
-          ) : (
+          ) : !isSecure ? (
+            <p className="text-[12px] leading-snug text-muted-foreground">
+              Open this page over HTTPS to install the app.
+            </p>
+          ) : ios ? (
             <p className="flex items-center gap-1 text-[12px] text-muted-foreground">
               <span>Tap</span>
               <Share className="inline h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span>Share → Add to Home Screen</span>
+            </p>
+          ) : (
+            <p className="flex items-center gap-1 text-[12px] text-muted-foreground">
+              <span>Tap</span>
+              <MoreVertical
+                className="inline h-3.5 w-3.5 text-primary"
+                aria-hidden="true"
+              />
+              <span>Menu → Install app / Add to Home screen</span>
             </p>
           )}
         </div>

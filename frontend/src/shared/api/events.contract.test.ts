@@ -14,15 +14,10 @@ import {
   createEvent,
   getEventFeedbackSummary,
   inviteTeammate,
-  sendEventNotification,
   submitEventFeedback,
   updateEvent,
 } from '@/shared/api/events'
-import {
-  getEventUpdates,
-  toggleAgendaSelection,
-  updateEventChannelPreference,
-} from '@/shared/api/plan'
+import { toggleAgendaSelection } from '@/shared/api/plan'
 import { getUserTimezone } from '@/shared/lib/date'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -528,22 +523,9 @@ describe('event API contract mapping', () => {
   })
 
   it('does not send requests to backend features that are not implemented', async () => {
-    const unavailableCalls = [
-      () => inviteTeammate(event.id, 'staff@example.com', 'Check-in'),
-      () =>
-        sendEventNotification(event.id, {
-          audience: 'ALL_REGISTERED',
-          email: true,
-          webPush: false,
-          message: 'Update',
-        }),
-      () => getEventUpdates(event.slug),
-      () => updateEventChannelPreference(event.slug, 'reminders', false),
-    ]
-
-    for (const call of unavailableCalls) {
-      await expect(call()).rejects.toMatchObject({ status: 501 })
-    }
+    await expect(
+      inviteTeammate(event.id, 'staff@example.com', 'Check-in'),
+    ).rejects.toMatchObject({ status: 501 })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
