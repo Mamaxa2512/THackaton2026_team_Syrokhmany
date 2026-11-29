@@ -341,6 +341,28 @@ export interface EventFeedbackRecord extends EventFeedbackPayload {
   submittedAt: string
 }
 
+export interface EventQuestionRecord {
+  id: string
+  eventId: string
+  question: string
+  answer: string | null
+  createdAt: string
+  answeredAt: string | null
+}
+
+export interface EventQuestionManagerRecord extends EventQuestionRecord {
+  userId: string
+  userName: string | null
+}
+
+export interface EventExpectationRecord {
+  id: string
+  eventId: string
+  expectation: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface EventFeedbackSummary {
   eventId: string
   averageOverallRating: number | null

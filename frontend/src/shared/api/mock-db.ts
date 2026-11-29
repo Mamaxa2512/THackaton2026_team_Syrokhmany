@@ -1,7 +1,9 @@
 import type {
   EventAttendeeRecord,
   EventDetail,
+  EventExpectationRecord,
   EventFeedbackRecord,
+  EventQuestionManagerRecord,
   EventUpdateChannelPrefs,
   EventUpdateMessage,
   NoteFolder,
@@ -24,6 +26,8 @@ export interface MockDatabase {
   noteFolders: NoteFolder[]
   notes: NoteItem[]
   feedbacks: EventFeedbackRecord[]
+  questions: EventQuestionManagerRecord[]
+  expectations: Array<EventExpectationRecord & { userId: string }>
 }
 
 function makeIsoOffsetDays(daysFromToday: number, hour: number, minute = 0): string {
@@ -1454,6 +1458,8 @@ function createInitialDb(): MockDatabase {
       },
     ],
     feedbacks: [],
+    questions: [],
+    expectations: [],
   }
 }
 

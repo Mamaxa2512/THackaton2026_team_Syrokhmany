@@ -38,6 +38,16 @@ const EventPassPage = lazy(() =>
 const EventFeedbackPage = lazy(() =>
   import('@/pages/event-feedback-page').then((m) => ({ default: m.EventFeedbackPage })),
 )
+const EventQuestionsPage = lazy(() =>
+  import('@/pages/event-questions-page').then((m) => ({
+    default: m.EventQuestionsPage,
+  })),
+)
+const EventExpectationsPage = lazy(() =>
+  import('@/pages/event-expectations-page').then((m) => ({
+    default: m.EventExpectationsPage,
+  })),
+)
 const EventDetailsPage = lazy(() =>
   import('@/pages/event-details-page').then((m) => ({ default: m.EventDetailsPage })),
 )
@@ -49,6 +59,11 @@ const OrganizerOverviewPage = lazy(() =>
 const OrganizerAttendancePage = lazy(() =>
   import('@/pages/organizer-attendance-page').then((m) => ({
     default: m.OrganizerAttendancePage,
+  })),
+)
+const OrganizerQuestionsPage = lazy(() =>
+  import('@/pages/organizer-questions-page').then((m) => ({
+    default: m.OrganizerQuestionsPage,
   })),
 )
 const OrganizerSendPage = lazy(() =>
@@ -89,6 +104,8 @@ const router = createBrowserRouter([
       { path: 'events/:slug/updates', element: <EventUpdatesPage /> },
       { path: 'events/:slug/pass', element: <EventPassPage /> },
       { path: 'events/:slug/feedback', element: <EventFeedbackPage /> },
+      { path: 'events/:slug/questions', element: <EventQuestionsPage /> },
+      { path: 'events/:slug/expectations', element: <EventExpectationsPage /> },
 
       // Organizer routes
       { path: 'organizer/events/new', element: <EventDetailsPage /> },
@@ -96,6 +113,10 @@ const router = createBrowserRouter([
       {
         path: 'organizer/events/:slug/attendance',
         element: <OrganizerAttendancePage />,
+      },
+      {
+        path: 'organizer/events/:slug/questions',
+        element: <OrganizerQuestionsPage />,
       },
       { path: 'organizer/events/:slug/edit', element: <EventDetailsPage /> },
       { path: 'organizer/events/:slug/send', element: <OrganizerSendPage /> },

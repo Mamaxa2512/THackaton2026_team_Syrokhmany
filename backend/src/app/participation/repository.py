@@ -11,7 +11,13 @@ from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.participation.enums import RegistrationStatus
-from app.participation.models import AgendaSelection, EventFeedback, EventRegistration
+from app.participation.models import (
+    AgendaSelection,
+    EventExpectation,
+    EventFeedback,
+    EventQuestion,
+    EventRegistration,
+)
 
 ATTENDEE_STATUSES = (
     RegistrationStatus.CONFIRMED,
@@ -23,6 +29,81 @@ ATTENDEE_STATUSES = (
 class ParticipationRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def create_event_question(
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        question: str,
+    ) -> EventQuestion:
+        record = EventQuestion(
+            event_id=event_id,
+            user_id=user_id,
+            question=question,
+        )
+        self._session.add(record)
+        await self._session.flush()
+        return record
+
+    async def get_event_question(
+        self,
+        *,
+        event_id: UUID,
+        question_id: UUID,
+        lock: bool = False,
+    ) -> EventQuestion | None:
+        statement = select(EventQuestion).where(
+            EventQuestion.event_id == event_id,
+            EventQuestion.id == question_id,
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return await self._session.scalar(statement.execution_options(populate_existing=True))
+
+    async def list_event_questions(
+        self,
+        event_id: UUID,
+        *,
+        user_id: UUID | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[Sequence[EventQuestion], int]:
+        conditions = [EventQuestion.event_id == event_id]
+        if user_id is not None:
+            conditions.append(EventQuestion.user_id == user_id)
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventQuestion).where(*conditions)
+        )
+        items = (
+            await self._session.scalars(
+                select(EventQuestion)
+                .where(*conditions)
+                .order_by(EventQuestion.created_at.desc(), EventQuestion.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return items, total or 0
+
+    async def get_event_expectation(
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        lock: bool = False,
+    ) -> EventExpectation | None:
+        statement = select(EventExpectation).where(
+            EventExpectation.event_id == event_id,
+            EventExpectation.user_id == user_id,
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return await self._session.scalar(statement.execution_options(populate_existing=True))
+
+    async def save_event_expectation(self, record: EventExpectation) -> None:
+        self._session.add(record)
+        await self._session.flush()
 
     async def get_event_feedback(
         self,

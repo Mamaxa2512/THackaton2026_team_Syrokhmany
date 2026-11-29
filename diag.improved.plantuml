@@ -204,6 +204,19 @@ package "Participation" {
     - comment: text
     - submittedAt: datetime
   }
+
+  class EventQuestion {
+    - question: text
+    - answer: text
+    - createdAt: datetime
+    - answeredAt: datetime
+  }
+
+  class EventExpectation {
+    - expectation: text
+    - createdAt: datetime
+    - updatedAt: datetime
+  }
 }
 
 package "Operations" {
@@ -511,6 +524,10 @@ User "1" --> "*" AgendaSelection : personalPlan
 AgendaSelection "*" --> "1" AgendaItem : item
 EventFeedback "*" --> "1" Event : event
 EventFeedback "*" --> "1" User : attendee
+Event "1" --> "*" EventQuestion : questions
+EventQuestion "*" --> "1" User : author
+Event "1" --> "*" EventExpectation : expectations
+EventExpectation "*" --> "1" User : attendee
 
 ' ---------- Operations ----------
 
@@ -545,6 +562,8 @@ legend bottom
   event staff see only their assigned event
   **Personal plan:** AgendaSelection is NOT a booking — no capacity,
   no waitlist, no seat guarantee; requires a signed-in session
+  **Questions and expectations:** private to the attendee; event organizers
+  can answer questions, but neither questions nor expectations are public
   **Perks:** EventPerk is a read-only on-site catalog (merch, drinks,
   food, services) — no claims, stock, reservations, or payments
   **Notifications:** email is the default channel; Web Push is optional
@@ -569,7 +588,8 @@ legend bottom
   UNIQUE(agendaSelection.user, agendaItem) ·
   UNIQUE(calendarConnection.user, provider, providerAccountId) ·
   UNIQUE(calendarEventLink.connection, agendaItem) ·
-  UNIQUE(calendarOAuthState.stateHash)
+  UNIQUE(calendarOAuthState.stateHash) ·
+  UNIQUE(eventExpectation.event, attendee)
 endlegend
 
 @enduml

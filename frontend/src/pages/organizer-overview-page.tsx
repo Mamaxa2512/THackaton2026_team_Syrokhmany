@@ -1,4 +1,12 @@
-import { AlertCircle, Check, ChevronRight, Eye, QrCode, Users } from 'lucide-react'
+import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Eye,
+  MessageCircle,
+  QrCode,
+  Users,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -215,6 +223,27 @@ export function OrganizerOverviewPage() {
               </p>
             </div>
           </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate(`/organizer/events/${event.slug}/questions`)}
+          className="card-elevated flex w-full cursor-pointer items-center justify-between rounded-[18px] border border-black/[0.045] bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 active:scale-[0.99]"
+        >
+          <span className="flex items-center gap-2">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] bg-primary-soft text-primary">
+              <MessageCircle className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-[16px] font-bold text-foreground">
+                Attendee questions
+              </span>
+              <span className="block text-[12px] text-muted-foreground">
+                Reply privately to registered attendees
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
         </button>
 
         <section className="card-elevated rounded-[18px] border border-black/[0.045] bg-surface p-4">
