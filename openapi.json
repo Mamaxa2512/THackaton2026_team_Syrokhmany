@@ -2794,6 +2794,75 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Find or create a speaker by email and assign them to a session",
+        "operationId": "create_and_attach_speaker_api_v1_sessions__session_id__speakers_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakerAssignmentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing speaker assignment updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakerAssignment"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakerAssignment"
+                }
+              }
+            },
+            "description": "Speaker assigned",
+            "headers": {
+              "Location": {
+                "description": "URL of the session speaker resource",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/sessions/{session_id}/speakers/{speaker_id}": {
@@ -8175,6 +8244,32 @@
           "email"
         ],
         "title": "SessionCreate"
+      },
+      "SpeakerAssignmentCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SpeakerRole",
+            "default": "SPEAKER"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "email"
+        ],
+        "title": "SpeakerAssignmentCreate"
       }
     }
   }

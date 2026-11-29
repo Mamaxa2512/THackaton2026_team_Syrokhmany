@@ -171,10 +171,12 @@ package "Schedule" {
   class Speaker {
     - id: UUID
     - name: str
+    - email: str?
     - bio: text
     - company: str
     - links: json
   }
+  note right of Speaker: Contact email is management-only and omitted from public speaker responses.
 
   class SessionSpeaker {
     - role: SpeakerRole

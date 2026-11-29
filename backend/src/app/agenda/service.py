@@ -21,6 +21,7 @@ from app.agenda.schemas import (
     SessionCreate,
     SessionUpdate,
     SpeakerAssignment,
+    SpeakerAssignmentCreate,
     SpeakerRead,
     TimeSlotRead,
     TimeSlotUpdate,
@@ -375,6 +376,38 @@ class AgendaService:
             SpeakerAssignment(
                 speaker=SpeakerRead.model_validate(speaker),
                 role=role,
+            ),
+            created,
+        )
+
+    async def create_and_attach_speaker(
+        self,
+        session_id: UUID,
+        payload: SpeakerAssignmentCreate,
+        user: UserRead,
+    ) -> tuple[SpeakerAssignment, bool]:
+        session = await self._managed_session(session_id, user)
+        await self._managed_event(session.agenda_item.event_id, user, editable=True)
+        speaker = await self._repository.get_or_create_speaker(
+            payload.name,
+            str(payload.email).casefold(),
+        )
+        link = await self._repository.get_session_speaker(session_id, speaker.id)
+        created = link is None
+        if link is None:
+            link = SessionSpeaker(
+                session_id=session_id,
+                speaker_id=speaker.id,
+                role=payload.role,
+            )
+            await self._repository.add_session_speaker(link)
+        else:
+            link.role = payload.role
+        await self._session.flush()
+        return (
+            SpeakerAssignment(
+                speaker=SpeakerRead.model_validate(speaker),
+                role=payload.role,
             ),
             created,
         )

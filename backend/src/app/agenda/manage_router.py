@@ -14,6 +14,7 @@ from app.agenda.schemas import (
     EventSpeechList,
     SessionUpdate,
     SpeakerAssignment,
+    SpeakerAssignmentCreate,
     SpeakerAssignmentWrite,
 )
 from app.auth.dependencies import CurrentUserDep
@@ -145,6 +146,47 @@ async def list_session_speakers(
     user: CurrentUserDep,
 ) -> list[SpeakerAssignment]:
     return await agenda_service.list_session_speakers(session_id, user)
+
+
+@router.post(
+    "/sessions/{session_id}/speakers",
+    summary="Find or create a speaker by email and assign them to a session",
+    responses={
+        201: {
+            "content": {
+                "application/json": {
+                    "schema": {"$ref": "#/components/schemas/SpeakerAssignment"},
+                },
+            },
+            "description": "Speaker assigned",
+            "headers": {
+                "Location": {
+                    "description": "URL of the session speaker resource",
+                    "schema": {"type": "string"},
+                },
+            },
+        },
+        200: {"description": "Existing speaker assignment updated"},
+    },
+)
+async def create_and_attach_speaker(
+    session_id: UUID,
+    payload: SpeakerAssignmentCreate,
+    response: Response,
+    agenda_service: AgendaServiceDep,
+    user: CurrentUserDep,
+) -> SpeakerAssignment:
+    assignment, created = await agenda_service.create_and_attach_speaker(
+        session_id,
+        payload,
+        user,
+    )
+    if created:
+        response.status_code = 201
+        response.headers["Location"] = (
+            f"/api/v1/sessions/{session_id}/speakers/{assignment.speaker.id}"
+        )
+    return assignment
 
 
 @router.put(

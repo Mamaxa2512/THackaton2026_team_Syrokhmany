@@ -6,13 +6,21 @@ import { EventSpeechesPage } from './event-speeches-page'
 
 const mocks = vi.hoisted(() => ({
   useEventDetail: vi.fn(),
+  useEventStaff: vi.fn(),
   useEventSpeeches: vi.fn(),
+  useAssignEventSpeaker: vi.fn(),
+  useDetachEventSpeaker: vi.fn(),
   useUpdateAgendaSpeech: vi.fn(),
+  assignSpeaker: vi.fn(),
+  detachSpeaker: vi.fn(),
   updateSpeech: vi.fn(),
 }))
 
 vi.mock('@/features/events/use-events', () => ({
+  useAssignEventSpeaker: mocks.useAssignEventSpeaker,
+  useDetachEventSpeaker: mocks.useDetachEventSpeaker,
   useEventDetail: mocks.useEventDetail,
+  useEventStaff: mocks.useEventStaff,
   useEventSpeeches: mocks.useEventSpeeches,
   useUpdateAgendaSpeech: mocks.useUpdateAgendaSpeech,
 }))
@@ -126,6 +134,23 @@ describe('EventSpeechesPage', () => {
       isPending: false,
       isError: false,
     })
+    mocks.useEventStaff.mockReset().mockReturnValue({
+      data: [
+        {
+          id: 'staff-ada',
+          eventId: event.id,
+          userId: 'user-ada',
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          role: 'SPEAKER',
+          roleLabel: 'Speaker',
+          since: event.startAt,
+          checkedInAt: null,
+        },
+      ],
+      isPending: false,
+      isError: false,
+    })
     mocks.useEventSpeeches.mockReset().mockReturnValue({
       data: event.agenda.filter(
         (item) =>
@@ -135,6 +160,16 @@ describe('EventSpeechesPage', () => {
       isError: false,
     })
     mocks.updateSpeech.mockReset().mockResolvedValue(undefined)
+    mocks.assignSpeaker.mockReset().mockResolvedValue(undefined)
+    mocks.detachSpeaker.mockReset().mockResolvedValue(undefined)
+    mocks.useAssignEventSpeaker.mockReset().mockReturnValue({
+      mutateAsync: mocks.assignSpeaker,
+      isPending: false,
+    })
+    mocks.useDetachEventSpeaker.mockReset().mockReturnValue({
+      mutateAsync: mocks.detachSpeaker,
+      isPending: false,
+    })
     mocks.useUpdateAgendaSpeech.mockReset().mockReturnValue({
       mutateAsync: mocks.updateSpeech,
       isPending: false,
@@ -182,6 +217,59 @@ describe('EventSpeechesPage', () => {
       expect(mocks.updateSpeech).toHaveBeenCalledWith({
         sessionId: 'keynote',
         speechText: 'Revised full speech.',
+      })
+    })
+  })
+
+  it('lets organizers search event staff by email and assign them', async () => {
+    renderPage('/organizer/events/tech-summit/speeches')
+
+    const search = screen.getAllByLabelText(
+      'Assigned to',
+    )[0]
+    fireEvent.change(search, { target: { value: 'Ada Lovelace' } })
+    expect(
+      screen.getByRole('button', { name: /Ada Lovelace.*ada@example.com/ }),
+    ).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: 'ada@example.com' } })
+    fireEvent.click(
+      screen.getByRole('button', { name: /Ada Lovelace.*ada@example.com/ }),
+    )
+
+    await waitFor(() => {
+      expect(mocks.assignSpeaker).toHaveBeenCalledWith({
+        sessionId: 'keynote',
+        name: 'Ada Lovelace',
+        email: 'ada@example.com',
+      })
+    })
+  })
+
+  it('lets organizers create and assign a speaker when staff search has no match', async () => {
+    renderPage('/organizer/events/tech-summit/speeches')
+
+    fireEvent.change(
+      screen.getAllByLabelText('Assigned to')[0],
+      { target: { value: 'External speaker' } },
+    )
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Create a speaker manually' })[0],
+    )
+    fireEvent.change(screen.getAllByLabelText('Speaker name')[0], {
+      target: { value: 'External speaker' },
+    })
+    fireEvent.change(screen.getAllByLabelText('Speaker email')[0], {
+      target: { value: 'external@example.com' },
+    })
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Create and assign speaker' })[0],
+    )
+
+    await waitFor(() => {
+      expect(mocks.assignSpeaker).toHaveBeenCalledWith({
+        sessionId: 'keynote',
+        name: 'External speaker',
+        email: 'external@example.com',
       })
     })
   })

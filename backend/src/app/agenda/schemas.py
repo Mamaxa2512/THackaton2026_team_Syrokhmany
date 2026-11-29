@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, field_validator, model_validator
+from pydantic import AwareDatetime, EmailStr, Field, field_validator, model_validator
 
 from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
 from app.core.enums import Language
@@ -76,6 +76,17 @@ class SpeakerAssignment(CamelModel):
 
 class SpeakerAssignmentWrite(CamelModel):
     role: SpeakerRole = SpeakerRole.SPEAKER
+
+
+class SpeakerAssignmentCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    email: EmailStr
+    role: SpeakerRole = SpeakerRole.SPEAKER
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        return value.strip()
 
 
 class AgendaItemRead(CamelModel):

@@ -718,6 +718,84 @@ async def test_session_speakers_attach_replace_list_and_detach(
     assert [row["speaker"]["name"] for row in remaining.json()] == ["Grace Hopper"]
 
 
+async def test_create_and_attach_speaker_reuses_email_and_keeps_it_private(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    clock: FrozenClock,
+) -> None:
+    _, event = await create_managed_event(client, db_session, clock)
+    _, session = await create_session_item(db_session, event)
+    session_id = session.agenda_item_id
+
+    created = await client.post(
+        f"/api/v1/sessions/{session_id}/speakers",
+        json={
+            "name": "Ada Lovelace",
+            "email": "ADA.LOVELACE@example.com",
+            "role": "SPEAKER",
+        },
+    )
+
+    assert_response(created, 201)
+    assert created.headers["location"] == (
+        f"/api/v1/sessions/{session_id}/speakers/{created.json()['speaker']['id']}"
+    )
+    assert created.json()["speaker"]["name"] == "Ada Lovelace"
+    assert "email" not in created.json()["speaker"]
+
+    repeated = await client.post(
+        f"/api/v1/sessions/{session_id}/speakers",
+        json={
+            "name": "A different name",
+            "email": "ada.lovelace@example.com",
+            "role": "MODERATOR",
+        },
+    )
+
+    assert_response(repeated, 200)
+    assert repeated.json()["speaker"]["id"] == created.json()["speaker"]["id"]
+    assert repeated.json()["speaker"]["name"] == "Ada Lovelace"
+    assert repeated.json()["role"] == "MODERATOR"
+    assert await db_session.scalar(select(func.count()).select_from(SessionSpeaker)) == 1
+
+    speaker = await db_session.get(Speaker, UUID(created.json()["speaker"]["id"]))
+    assert speaker is not None
+    assert speaker.email == "ada.lovelace@example.com"
+
+    openapi = (await client.get("/openapi.json")).json()
+    assignment_responses = openapi["paths"]["/api/v1/sessions/{session_id}/speakers"]["post"][
+        "responses"
+    ]
+    assert (
+        assignment_responses["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/SpeakerAssignment"
+    )
+    assert (
+        assignment_responses["201"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/SpeakerAssignment"
+    )
+    assert "email" not in openapi["components"]["schemas"]["SpeakerRead"]["properties"]
+
+    public = await client.get(f"/api/v1/events/{event.slug}")
+    assert_response(public, 200)
+    public_speakers = [
+        assignment["speaker"] for item in public.json()["agenda"] for assignment in item["speakers"]
+    ]
+    assert public_speakers[0]["name"] == "Ada Lovelace"
+    assert "email" not in public_speakers[0]
+
+    staff = await login(client, db_session, clock)
+    await factories.create_event_staff(db_session, event, staff, role=EventRole.STAFF)
+    forbidden = await client.post(
+        f"/api/v1/sessions/{session_id}/speakers",
+        json={
+            "name": "Grace Hopper",
+            "email": "grace@example.com",
+        },
+    )
+    assert_response(forbidden, 403)
+
+
 async def test_attach_unknown_speaker_returns_404(
     client: AsyncClient,
     db_session: AsyncSession,

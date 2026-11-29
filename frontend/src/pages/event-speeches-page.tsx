@@ -1,9 +1,13 @@
-import { CalendarClock, MapPin, Mic, Users } from 'lucide-react'
+import { CalendarClock, MapPin, Mic, Users, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import type { AgendaItem } from '@/entities/domain'
+import type { EventStaffMember } from '@/shared/api/event-staff'
 import {
+  useAssignEventSpeaker,
+  useDetachEventSpeaker,
   useEventDetail,
+  useEventStaff,
   useEventSpeeches,
   useUpdateAgendaSpeech,
 } from '@/features/events/use-events'
@@ -11,7 +15,7 @@ import { ApiError } from '@/shared/api/client'
 import { useTranslation } from '@/shared/i18n'
 import { formatDateTimeRange } from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
-import { Textarea } from '@/shared/ui/input'
+import { Input, Textarea } from '@/shared/ui/input'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
 import { useToast } from '@/shared/ui/toast'
 
@@ -20,7 +24,17 @@ interface SpeechEntryProps {
   timeZone: string
   canEdit: boolean
   isSaving: boolean
+  staff: EventStaffMember[]
+  staffLoading: boolean
+  staffError: boolean
+  isAssigning: boolean
+  isRemoving: boolean
   onSave: (sessionId: string, speechText: string) => Promise<boolean>
+  onAssign: (
+    sessionId: string,
+    person: { name: string; email: string },
+  ) => Promise<boolean>
+  onRemove: (sessionId: string, speakerId: string) => Promise<void>
 }
 
 function SpeechEntry({
@@ -28,17 +42,60 @@ function SpeechEntry({
   timeZone,
   canEdit,
   isSaving,
+  staff,
+  staffLoading,
+  staffError,
+  isAssigning,
+  isRemoving,
   onSave,
+  onAssign,
+  onRemove,
 }: SpeechEntryProps) {
   const t = useTranslation()
   const initialText = item.speechText ?? ''
   const [draft, setDraft] = useState(initialText)
+  const [staffQuery, setStaffQuery] = useState('')
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [newSpeakerName, setNewSpeakerName] = useState('')
+  const [newSpeakerEmail, setNewSpeakerEmail] = useState('')
+  const matchingStaff = useMemo(() => {
+    const query = staffQuery.trim().toLowerCase()
+    if (!query) return []
+    return staff.filter(
+      (member) =>
+        member.name?.toLowerCase().includes(query) ||
+        member.email.toLowerCase().includes(query),
+    )
+  }, [staff, staffQuery])
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (await onSave(item.id, draft)) {
       setDraft(draft.trim() ? draft : '')
     }
+  }
+
+  const handleCreateSpeaker = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (
+      await onAssign(item.id, {
+        name: newSpeakerName.trim(),
+        email: newSpeakerEmail.trim(),
+      })
+    ) {
+      setStaffQuery('')
+      setShowCreateForm(false)
+      setNewSpeakerName('')
+      setNewSpeakerEmail('')
+    }
+  }
+
+  const openCreateForm = () => {
+    const query = staffQuery.trim()
+    const isEmail = query.includes('@')
+    setNewSpeakerName(isEmail ? '' : query)
+    setNewSpeakerEmail(isEmail ? query : '')
+    setShowCreateForm(true)
   }
 
   return (
@@ -118,12 +175,27 @@ function SpeechEntry({
                   key={`${speaker.id}-${role}`}
                   className="rounded-[12px] bg-background/80 px-3 py-2.5"
                 >
-                  <p className="text-[14px] font-semibold text-foreground">
-                    {speaker.name}
-                    <span className="ml-2 text-[12px] font-medium text-primary">
-                      {t.eventSpeeches.roles[role]}
-                    </span>
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-[14px] font-semibold text-foreground">
+                      {speaker.name}
+                      <span className="ml-2 text-[12px] font-medium text-primary">
+                        {t.eventSpeeches.roles[role]}
+                      </span>
+                    </p>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 shrink-0 px-3"
+                        aria-label={`${t.eventSpeeches.removeSpeaker}: ${speaker.name}`}
+                        disabled={isRemoving}
+                        onClick={() => void onRemove(item.id, speaker.id)}
+                      >
+                        <X aria-hidden="true" className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
                   {speaker.company && (
                     <p className="mt-0.5 text-[13px] text-muted-foreground">
                       {speaker.company}
@@ -141,6 +213,120 @@ function SpeechEntry({
             <p className="mt-2 text-[13px] text-muted-foreground">
               {t.eventSpeeches.noSpeakers}
             </p>
+          )}
+          {canEdit && (
+            <div className="mt-3 space-y-3 rounded-[14px] bg-background/80 p-3">
+              <Input
+                label={t.eventSpeeches.searchStaff}
+                value={staffQuery}
+                onChange={(event) => {
+                  setStaffQuery(event.target.value)
+                  setShowCreateForm(false)
+                }}
+                autoComplete="off"
+              />
+              {staffLoading && (
+                <p role="status" className="text-[13px] text-muted-foreground">
+                  {t.eventSpeeches.staffLoading}
+                </p>
+              )}
+              {staffError && (
+                <p role="alert" className="text-[13px] text-destructive">
+                  {t.eventSpeeches.staffError}
+                </p>
+              )}
+              {matchingStaff.length > 0 && (
+                <ul
+                  aria-label={t.eventSpeeches.searchStaff}
+                  className="space-y-2"
+                >
+                  {matchingStaff.map((member) => (
+                    <li key={member.userId}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        fullWidth
+                        className="h-auto min-h-11 justify-between py-2 text-left"
+                        disabled={isAssigning}
+                        onClick={() =>
+                          void onAssign(item.id, {
+                            name:
+                              member.name?.trim() ||
+                              member.email.split('@')[0] ||
+                              member.email,
+                            email: member.email,
+                          })
+                        }
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate">
+                            {member.name || member.email}
+                          </span>
+                          <span className="block truncate text-xs font-normal text-muted-foreground">
+                            {member.email}
+                          </span>
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {staffQuery.trim() &&
+                !staffLoading &&
+                (staffError || matchingStaff.length === 0) && (
+                  <div className="space-y-3">
+                    {!staffError && (
+                      <p className="text-[13px] text-muted-foreground">
+                        {t.eventSpeeches.noStaffMatches}
+                      </p>
+                    )}
+                    {!showCreateForm ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        fullWidth
+                        onClick={openCreateForm}
+                      >
+                        {t.eventSpeeches.addSpeaker}
+                      </Button>
+                    ) : (
+                      <form
+                        onSubmit={handleCreateSpeaker}
+                        className="space-y-3"
+                      >
+                        <Input
+                          label={t.eventSpeeches.speakerName}
+                          value={newSpeakerName}
+                          onChange={(event) =>
+                            setNewSpeakerName(event.target.value)
+                          }
+                          required
+                          maxLength={200}
+                        />
+                        <Input
+                          type="email"
+                          label={t.eventSpeeches.speakerEmail}
+                          value={newSpeakerEmail}
+                          onChange={(event) =>
+                            setNewSpeakerEmail(event.target.value)
+                          }
+                          required
+                        />
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          fullWidth
+                          disabled={isAssigning}
+                        >
+                          {isAssigning
+                            ? t.eventSpeeches.assigningSpeaker
+                            : t.eventSpeeches.assignSpeaker}
+                        </Button>
+                      </form>
+                    )}
+                  </div>
+                )}
+            </div>
           )}
         </section>
 
@@ -196,11 +382,14 @@ export function EventSpeechesPage() {
   const location = useLocation()
   const t = useTranslation()
   const { showToast } = useToast()
+  const isOrganizerView = location.pathname.startsWith('/organizer/')
   const { data: event, isPending: eventPending, isError: eventError } =
     useEventDetail(slug)
   const speechesQuery = useEventSpeeches(event?.id)
+  const staffQuery = useEventStaff(isOrganizerView ? event?.id : undefined)
   const saveSpeech = useUpdateAgendaSpeech(slug, event?.id)
-  const isOrganizerView = location.pathname.startsWith('/organizer/')
+  const assignSpeaker = useAssignEventSpeaker(slug, event?.id)
+  const detachSpeaker = useDetachEventSpeaker(slug, event?.id)
 
   const speeches = useMemo(
     () =>
@@ -232,6 +421,42 @@ export function EventSpeechesPage() {
         'error',
       )
       return false
+    }
+  }
+
+  const handleAssign = async (
+    sessionId: string,
+    person: { name: string; email: string },
+  ): Promise<boolean> => {
+    try {
+      await assignSpeaker.mutateAsync({ sessionId, ...person })
+      showToast(t.eventSpeeches.assignedNotice, 'success')
+      return true
+    } catch (error) {
+      showToast(
+        error instanceof ApiError
+          ? error.message
+          : t.eventSpeeches.assignError,
+        'error',
+      )
+      return false
+    }
+  }
+
+  const handleRemove = async (
+    sessionId: string,
+    speakerId: string,
+  ): Promise<void> => {
+    try {
+      await detachSpeaker.mutateAsync({ sessionId, speakerId })
+      showToast(t.eventSpeeches.removedNotice, 'success')
+    } catch (error) {
+      showToast(
+        error instanceof ApiError
+          ? error.message
+          : t.eventSpeeches.removeError,
+        'error',
+      )
     }
   }
 
@@ -327,7 +552,14 @@ export function EventSpeechesPage() {
                 timeZone={event.timezone}
                 canEdit={isOrganizerView}
                 isSaving={saveSpeech.isPending}
+                staff={staffQuery.data ?? []}
+                staffLoading={staffQuery.isPending}
+                staffError={staffQuery.isError}
+                isAssigning={assignSpeaker.isPending}
+                isRemoving={detachSpeaker.isPending}
                 onSave={handleSave}
+                onAssign={handleAssign}
+                onRemove={handleRemove}
               />
             ))}
           </ul>

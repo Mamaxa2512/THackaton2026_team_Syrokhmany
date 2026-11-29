@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -46,9 +47,11 @@ class Speaker(Base):
     """A person speaking at one or more sessions."""
 
     __tablename__ = "speakers"
+    __table_args__ = (UniqueConstraint("email", name="uq_speakers_email"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     bio: Mapped[str | None] = mapped_column(Text, nullable=True)
     company: Mapped[str | None] = mapped_column(String(200), nullable=True)
     links: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

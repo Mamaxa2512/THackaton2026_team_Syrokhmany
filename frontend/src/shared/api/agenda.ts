@@ -2,6 +2,8 @@ import type {
   AgendaItem,
   AgendaItemType,
   Language,
+  Speaker,
+  SpeakerRole,
   SessionFormat,
   SessionStatus,
   TimeSlot,
@@ -22,6 +24,27 @@ export interface AgendaItemCreatePayload {
     status: SessionStatus
     language: Language
   }
+}
+
+export interface SpeakerAssignmentPayload {
+  name: string
+  email: string
+}
+
+export interface SpeakerAssignmentResult {
+  speaker: Speaker
+  role: SpeakerRole
+}
+
+function mockSpeakerId(email: string): string {
+  let first = 2166136261
+  let second = 2654435769
+  for (const character of email.trim().toLowerCase()) {
+    const code = character.codePointAt(0) ?? 0
+    first = Math.imul(first ^ code, 16777619)
+    second = Math.imul(second ^ code, 2246822519)
+  }
+  return `mock-speaker-${(first >>> 0).toString(16)}-${(second >>> 0).toString(16)}`
 }
 
 export async function listEventSpeeches(eventId: string): Promise<AgendaItem[]> {
@@ -145,5 +168,102 @@ export async function updateAgendaSessionSpeech(
       method: 'PATCH',
       body: { speechText },
     },
+  )
+}
+
+export async function assignSpeakerToSession(
+  sessionId: string,
+  payload: SpeakerAssignmentPayload,
+): Promise<SpeakerAssignmentResult> {
+  if (USE_MOCK_API) {
+    await mockDelay(150)
+    const db = readMockDb()
+    const event = db.events.find((item) =>
+      item.agenda.some((agendaItem) => agendaItem.id === sessionId),
+    )
+    if (!event) throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session not found.')
+    if (event.status === 'CANCELLED') {
+      throw new ApiError(409, 'EVENT_CANCELLED', 'Cancelled events cannot be edited.')
+    }
+    if (event.role !== 'ORGANIZER') {
+      throw new ApiError(403, 'EVENT_ACCESS_DENIED', 'Only organizers can assign speakers.')
+    }
+
+    const item = event.agenda.find((agendaItem) => agendaItem.id === sessionId)
+    if (!item || item.format === undefined) {
+      throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session not found.')
+    }
+
+    const email = payload.email.trim().toLowerCase()
+    const id = mockSpeakerId(email)
+    const existingSpeaker = db.events
+      .flatMap((eventItem) => eventItem.agenda)
+      .flatMap((agendaItem) => agendaItem.speakers ?? [])
+      .find((assignment) => assignment.speaker.id === id)?.speaker
+    const speaker =
+      existingSpeaker ??
+      ({
+        id,
+        name: payload.name.trim(),
+        bio: null,
+        company: null,
+        links: null,
+      } satisfies Speaker)
+    const assignment = item.speakers?.find(
+      (row) => row.speaker.id === speaker.id,
+    )
+    if (assignment) {
+      assignment.role = 'SPEAKER'
+    } else {
+      item.speakers = [
+        ...(item.speakers ?? []),
+        { speaker, role: 'SPEAKER' },
+      ]
+    }
+    writeMockDb(db)
+    return { speaker, role: 'SPEAKER' }
+  }
+
+  return apiRequest<SpeakerAssignmentResult>(
+    `/sessions/${encodeURIComponent(sessionId)}/speakers`,
+    {
+      method: 'POST',
+      body: { ...payload, role: 'SPEAKER' },
+    },
+  )
+}
+
+export async function detachSpeakerFromSession(
+  sessionId: string,
+  speakerId: string,
+): Promise<void> {
+  if (USE_MOCK_API) {
+    await mockDelay(120)
+    const db = readMockDb()
+    const event = db.events.find((item) =>
+      item.agenda.some((agendaItem) => agendaItem.id === sessionId),
+    )
+    if (!event) throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session not found.')
+    if (event.status === 'CANCELLED') {
+      throw new ApiError(409, 'EVENT_CANCELLED', 'Cancelled events cannot be edited.')
+    }
+    if (event.role !== 'ORGANIZER') {
+      throw new ApiError(403, 'EVENT_ACCESS_DENIED', 'Only organizers can remove speakers.')
+    }
+
+    const item = event.agenda.find((agendaItem) => agendaItem.id === sessionId)
+    if (!item || item.format === undefined) {
+      throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session not found.')
+    }
+    item.speakers = (item.speakers ?? []).filter(
+      (assignment) => assignment.speaker.id !== speakerId,
+    )
+    writeMockDb(db)
+    return
+  }
+
+  await apiRequest<void>(
+    `/sessions/${encodeURIComponent(sessionId)}/speakers/${encodeURIComponent(speakerId)}`,
+    { method: 'DELETE' },
   )
 }

@@ -17,11 +17,14 @@ import {
   type EventStaffCreatePayload,
 } from '@/shared/api/event-staff'
 import {
+  assignSpeakerToSession,
   createAgendaItem,
+  detachSpeakerFromSession,
   listEventSpeeches,
   listManagedAgenda,
   updateAgendaSessionSpeech,
   type AgendaItemCreatePayload,
+  type SpeakerAssignmentPayload,
 } from '@/shared/api/agenda'
 import {
   cancelEventRegistration,
@@ -111,6 +114,54 @@ export function useUpdateAgendaSpeech(
     mutationFn: (payload: { sessionId: string; speechText: string | null }) => {
       if (!eventId) throw new Error('Could not find this event.')
       return updateAgendaSessionSpeech(payload.sessionId, payload.speechText)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.speeches(eventId ?? ''),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.agenda(eventId ?? ''),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.detail(slug),
+      })
+    },
+  })
+}
+
+export function useAssignEventSpeaker(
+  slug: string,
+  eventId: string | undefined,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { sessionId: string } & SpeakerAssignmentPayload) => {
+      if (!eventId) throw new Error('Could not find this event.')
+      return assignSpeakerToSession(payload.sessionId, payload)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.speeches(eventId ?? ''),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.agenda(eventId ?? ''),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: eventsKeys.detail(slug),
+      })
+    },
+  })
+}
+
+export function useDetachEventSpeaker(
+  slug: string,
+  eventId: string | undefined,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { sessionId: string; speakerId: string }) => {
+      if (!eventId) throw new Error('Could not find this event.')
+      return detachSpeakerFromSession(payload.sessionId, payload.speakerId)
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({

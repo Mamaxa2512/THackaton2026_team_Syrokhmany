@@ -5,6 +5,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Select, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -184,6 +185,18 @@ class AgendaRepository:
 
     async def get_speaker(self, speaker_id: UUID) -> Speaker | None:
         return await self._session.get(Speaker, speaker_id)
+
+    async def get_or_create_speaker(self, name: str, email: str) -> Speaker:
+        statement = (
+            insert(Speaker)
+            .values(name=name, email=email)
+            .on_conflict_do_nothing(index_elements=[Speaker.email])
+        )
+        await self._session.execute(statement)
+        speaker = await self._session.scalar(select(Speaker).where(Speaker.email == email))
+        if speaker is None:
+            raise RuntimeError("Speaker profile was not persisted")
+        return speaker
 
     async def get_session(self, session_id: UUID) -> Session | None:
         statement = (
