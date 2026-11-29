@@ -17,7 +17,7 @@ import { apiRequest, ApiError } from '@/shared/api/client'
 import { mockDelay, USE_MOCK_API } from '@/shared/api/config'
 import { readMockDb, writeMockDb } from '@/shared/api/mock-db'
 import { allPages, getBackendEvent, listBackendEvents, resolveEventId } from '@/shared/api/backend-events'
-import { getUserTimezone } from '@/shared/lib/date'
+import { DEFAULT_EVENT_TIMEZONE } from '@/shared/lib/date'
 
 export interface EventWritePayload {
   organizerId?: string
@@ -145,7 +145,7 @@ export async function createEvent(
       visibility: 'PRIVATE',
       startAt: payload.startAt,
       endAt: payload.endAt,
-      timezone: getUserTimezone(),
+      timezone: DEFAULT_EVENT_TIMEZONE,
       defaultLanguage: 'EN',
       registrationRequired: true,
       capacity: payload.capacity ?? 200,
@@ -223,7 +223,7 @@ export async function createEvent(
         visibility: 'PRIVATE',
         startAt: payload.startAt,
         endAt: payload.endAt,
-        timezone: getUserTimezone(),
+        timezone: DEFAULT_EVENT_TIMEZONE,
         defaultLanguage: 'EN',
         registrationRequired: true,
         venueId,

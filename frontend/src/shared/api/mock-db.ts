@@ -76,7 +76,7 @@ function createInitialDb(): MockDatabase {
     // Always LIVE today + tomorrow so getEventPhase derives "live" naturally
     startAt: makeIsoOffsetDays(0, 0, 1),
     endAt: makeIsoOffsetDays(1, 23, 59),
-    timezone: 'Europe/Berlin',
+    timezone: 'Europe/Bratislava',
     defaultLanguage: 'EN',
     registrationRequired: true,
     capacity: 800,
@@ -174,7 +174,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: makeIsoOffsetDays(0, 9, 0),
           endAt: makeIsoOffsetDays(0, 9, 45),
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Keynote on autonomous 5G networks, Open APIs and AI operations.',
         format: 'TALK',
@@ -210,7 +210,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: makeIsoOffsetDays(0, 10, 30),
           endAt: makeIsoOffsetDays(0, 12, 0),
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Hands-on lab deploying low-latency inference on Telekom Edge Cloud.',
         format: 'WORKSHOP',
@@ -246,7 +246,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: makeIsoOffsetDays(0, 10, 30),
           endAt: makeIsoOffsetDays(0, 11, 30),
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Building partner integrations using CAMARA and Network APIs.',
         format: 'PANEL',
@@ -282,7 +282,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: makeIsoOffsetDays(0, 12, 0),
           endAt: makeIsoOffsetDays(0, 13, 0),
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Seasonal buffet, barista coffee and community tables.',
         room: {
@@ -303,7 +303,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: makeIsoOffsetDays(1, 9, 30),
           endAt: makeIsoOffsetDays(1, 10, 30),
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Lessons from operating multi-region core telco workloads.',
         format: 'TALK',
@@ -339,7 +339,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: makeIsoOffsetDays(1, 9, 30),
           endAt: makeIsoOffsetDays(1, 10, 30),
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Upcoming enterprise connectivity and SLA commitments.',
         format: 'TALK',
@@ -411,7 +411,7 @@ function createInitialDb(): MockDatabase {
     visibility: 'PUBLIC',
     startAt: '2027-03-12T08:30:00Z',
     endAt: '2027-03-13T18:30:00Z',
-    timezone: 'Europe/Berlin',
+    timezone: 'Europe/Bratislava',
     defaultLanguage: 'EN',
     registrationRequired: true,
     capacity: 300,
@@ -492,7 +492,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T08:30:00Z',
           endAt: '2027-03-12T09:15:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           'Scan your QR Pass at the Main Arena entrance, grab your hoodie & Wi-Fi credentials, and meet fellow hackers.',
@@ -514,7 +514,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T09:30:00Z',
           endAt: '2027-03-12T10:30:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           'Official welcome, reveal of the 3 Deutsche Telekom innovation challenges, API sandbox credentials, and judging criteria.',
@@ -551,7 +551,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T11:00:00Z',
           endAt: '2027-03-12T12:15:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           'Hands-on walkthrough of tool-calling patterns, evaluation loops, and latency budgets for production AI agents.',
@@ -588,7 +588,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T11:00:00Z',
           endAt: '2027-03-12T12:15:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           'Integrate SIM Swap, Quality-on-Demand, and Device Location APIs in 15 minutes using our hackathon sandbox.',
@@ -625,7 +625,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T12:30:00Z',
           endAt: '2027-03-12T13:30:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Hot bowls, wraps, vegan options, and speed-matching for solo participants.',
         room: {
@@ -646,7 +646,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T15:00:00Z',
           endAt: '2027-03-12T17:00:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           '15-minute slots with ML engineers, UX designers, and telco API architects to unblock your prototype.',
@@ -683,7 +683,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-12T19:30:00Z',
           endAt: '2027-03-12T21:00:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Wood-fired pizza, Club-Mate, and optional 60-second lightning demos.',
         room: {
@@ -704,7 +704,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-13T10:00:00Z',
           endAt: '2027-03-13T11:30:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           'Dry-run your demo flow, polish storytelling, and verify your live backup video before code freeze.',
@@ -741,7 +741,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-13T13:30:00Z',
           endAt: '2027-03-13T14:00:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description: 'Push final commits, upload your 2-minute demo link, and confirm stage order.',
         room: {
@@ -762,7 +762,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2027-03-13T15:00:00Z',
           endAt: '2027-03-13T17:30:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         description:
           'Top teams present live on the Main Arena stage (3 min demo + 2 min Q&A), followed by partner prizes and closing reception.',
@@ -835,7 +835,7 @@ function createInitialDb(): MockDatabase {
     visibility: 'PUBLIC',
     startAt: '2026-10-14T09:00:00Z',
     endAt: '2026-10-14T17:00:00Z',
-    timezone: 'Europe/Berlin',
+    timezone: 'Europe/Bratislava',
     defaultLanguage: 'EN',
     registrationRequired: true,
     capacity: 80,
@@ -880,7 +880,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2026-10-14T09:00:00Z',
           endAt: '2026-10-14T10:00:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         room: {
           id: 'room-s1',
@@ -900,7 +900,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2026-10-14T10:30:00Z',
           endAt: '2026-10-14T12:00:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         room: {
           id: 'room-s1',
@@ -920,7 +920,7 @@ function createInitialDb(): MockDatabase {
         timeSlot: {
           startAt: '2026-10-14T14:00:00Z',
           endAt: '2026-10-14T15:00:00Z',
-          timezone: 'Europe/Berlin',
+          timezone: 'Europe/Bratislava',
         },
         room: {
           id: 'room-s1',

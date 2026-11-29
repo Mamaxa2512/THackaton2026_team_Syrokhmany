@@ -25,7 +25,10 @@ import {
 import { USE_MOCK_API } from '@/shared/api/config'
 import { ApiError } from '@/shared/api/client'
 import { cn } from '@/shared/lib/cn'
-import { formatTimeInTimezone } from '@/shared/lib/date'
+import {
+  DEFAULT_EVENT_TIMEZONE,
+  formatTimeInTimezone,
+} from '@/shared/lib/date'
 import { useTranslation } from '@/shared/i18n'
 import { Avatar } from '@/shared/ui/avatar'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
@@ -228,7 +231,7 @@ export function OrganizerAttendancePage() {
     return true
   })
 
-  const eventTz = event?.timezone ?? 'Europe/Berlin'
+  const eventTz = event?.timezone ?? DEFAULT_EVENT_TIMEZONE
 
   return (
     <ScreenLayout

@@ -5,8 +5,6 @@ The adapter never logs the endpoint or the keys; on 410/404 it reports the
 subscription as gone so the caller can mark it revoked.
 """
 
-import base64
-import binascii
 import logging
 from typing import Any, Protocol
 
@@ -41,25 +39,8 @@ class WebPushSender(Protocol):
 
 
 def _decode_vapid_private_key(raw: str) -> str:
-    """Return a base64url DER key for pywebpush from a raw EC key string."""
-    raw = raw.strip()
-    padding = "=" * (-len(raw) % 4)
-    try:
-        raw_bytes = base64.urlsafe_b64decode(raw + padding)
-    except binascii.Error, ValueError:
-        return raw
-    # A raw P-256 private key is exactly 32 bytes; DER-encoded EC keys are longer.
-    if len(raw_bytes) == 32:
-        return (
-            base64.urlsafe_b64encode(
-                b"\x30\x77\x02\x01\x01\x04\x20"
-                + raw_bytes
-                + b"\xa0\x0a\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07"
-            )
-            .rstrip(b"=")
-            .decode()
-        )
-    return raw
+    """Normalize a VAPID key string for pywebpush."""
+    return raw.strip()
 
 
 class PyWebPushSender:

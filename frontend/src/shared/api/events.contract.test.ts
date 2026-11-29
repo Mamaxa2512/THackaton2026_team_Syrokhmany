@@ -18,7 +18,7 @@ import {
   updateEvent,
 } from '@/shared/api/events'
 import { toggleAgendaSelection } from '@/shared/api/plan'
-import { getUserTimezone } from '@/shared/lib/date'
+import { DEFAULT_EVENT_TIMEZONE } from '@/shared/lib/date'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/shared/api/config', () => ({
@@ -136,7 +136,7 @@ describe('event API contract mapping', () => {
       visibility: 'PRIVATE',
       startAt: '2026-04-01T10:00:00Z',
       endAt: '2026-04-01T12:00:00Z',
-      timezone: getUserTimezone(),
+      timezone: DEFAULT_EVENT_TIMEZONE,
       defaultLanguage: 'EN',
       registrationRequired: true,
       venueId: venue.id,

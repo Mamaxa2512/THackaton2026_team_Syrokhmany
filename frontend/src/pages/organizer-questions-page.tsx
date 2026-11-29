@@ -26,10 +26,10 @@ export function OrganizerQuestionsPage() {
     try {
       const updated = await answerMutation.mutateAsync({ questionId, answer })
       setAnswers((current) => ({ ...current, [questionId]: updated.answer ?? '' }))
-      showToast('Reply sent privately to the attendee.', 'success')
+      showToast('Response sent privately to the attendee.', 'success')
     } catch (error) {
       showToast(
-        error instanceof ApiError ? error.message : 'Could not send the reply.',
+        error instanceof ApiError ? error.message : 'Could not send the response.',
         'error',
       )
     }
@@ -37,7 +37,7 @@ export function OrganizerQuestionsPage() {
 
   if (eventPending) {
     return (
-      <ScreenLayout headerVariant="back" title="Attendee questions">
+      <ScreenLayout headerVariant="back" title="Attendee issue reports">
         <div className="mt-4 h-40 animate-pulse rounded-[16px] bg-surface" />
       </ScreenLayout>
     )
@@ -46,7 +46,7 @@ export function OrganizerQuestionsPage() {
   return (
     <ScreenLayout
       headerVariant="back"
-      title="Attendee questions"
+      title="Attendee issue reports"
       tabRole="organizer"
       activeTab="overview"
       eventSlug={slug}
@@ -55,7 +55,8 @@ export function OrganizerQuestionsPage() {
         <div>
           <h2 className="text-[20px] font-bold">{event?.title ?? 'Event'}</h2>
           <p className="mt-1 text-[14px] text-muted-foreground">
-            Questions and replies are private to the attendee and your organizer team.
+            Attendee reports and your responses are private to the attendee and
+            your organizer team.
           </p>
         </div>
 
@@ -65,14 +66,14 @@ export function OrganizerQuestionsPage() {
           <p role="alert" className="rounded-[14px] bg-surface p-4 text-sm">
             {questionsQuery.error instanceof ApiError
               ? questionsQuery.error.message
-              : 'Could not load attendee questions.'}
+              : 'Could not load attendee issue reports.'}
           </p>
         ) : questionsQuery.data.length === 0 ? (
           <p className="rounded-[14px] bg-surface p-4 text-[14px] text-muted-foreground">
-            No attendee questions yet.
+            No attendee issue reports yet.
           </p>
         ) : (
-          <section aria-label="Attendee questions" className="space-y-3">
+          <section aria-label="Attendee issue reports" className="space-y-3">
             {questionsQuery.data.map((item) => (
               <article key={item.id} className="space-y-3 rounded-[16px] bg-surface p-4">
                 <div>
@@ -86,7 +87,7 @@ export function OrganizerQuestionsPage() {
                   className="space-y-2"
                 >
                   <Textarea
-                    label="Private reply"
+                    label="Private response"
                     rows={3}
                     maxLength={2000}
                     value={answers[item.id] ?? item.answer ?? ''}
@@ -96,7 +97,7 @@ export function OrganizerQuestionsPage() {
                         [item.id]: e.target.value,
                       }))
                     }
-                    placeholder="Write an answer for this attendee..."
+                    placeholder="Describe the action or response for this attendee..."
                     required
                   />
                   <Button
@@ -110,8 +111,8 @@ export function OrganizerQuestionsPage() {
                     {answerMutation.isPending
                       ? 'Sending...'
                       : item.answer
-                        ? 'Update reply'
-                        : 'Send reply'}
+                        ? 'Update response'
+                        : 'Send response'}
                   </Button>
                 </form>
               </article>

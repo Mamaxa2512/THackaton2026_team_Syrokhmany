@@ -8,7 +8,10 @@ import {
 } from '@/features/events/use-events'
 import { ApiError } from '@/shared/api/client'
 import { USE_MOCK_API } from '@/shared/api/config'
-import { formatTimeInTimezone } from '@/shared/lib/date'
+import {
+  DEFAULT_EVENT_TIMEZONE,
+  formatTimeInTimezone,
+} from '@/shared/lib/date'
 import { Button } from '@/shared/ui/button'
 import { QrCode } from '@/shared/ui/qr-code'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
@@ -145,7 +148,7 @@ export function EventPassPage() {
                 Checked in{' '}
                 {formatTimeInTimezone(
                   checkedInAt,
-                  event?.timezone ?? 'Europe/Berlin',
+                  event?.timezone ?? DEFAULT_EVENT_TIMEZONE,
                 )}
               </span>
             ) : (
