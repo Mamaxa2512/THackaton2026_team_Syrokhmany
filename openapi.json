@@ -232,6 +232,45 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Update the current user's profile",
+        "operationId": "update_current_user_api_v1_users_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/users/me/password": {
@@ -656,7 +695,7 @@
           "registrations"
         ],
         "summary": "List the attendees of one event",
-        "description": "Return the attendees of a single event; only its staff may call this.",
+        "description": "Return the attendees of a single event; only its team and staff may call this.",
         "operationId": "list_event_attendees_api_v1_events__event_id__registrations_get",
         "parameters": [
           {
@@ -700,6 +739,283 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RegistrationAttendeeList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/check-in": {
+      "post": {
+        "tags": [
+          "registrations",
+          "attendance"
+        ],
+        "summary": "Check in an attendee by pass code or registration id",
+        "description": "Check the attendee in, or report the original check-in if already done.",
+        "operationId": "check_in_api_v1_events__event_id__check_in_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/registrations/{registration_id}/check-in": {
+      "delete": {
+        "tags": [
+          "registrations",
+          "attendance"
+        ],
+        "summary": "Undo an attendee check-in",
+        "description": "Clear the check-in and restore the registration to CONFIRMED.",
+        "operationId": "undo_check_in_api_v1_events__event_id__registrations__registration_id__check_in_delete",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "registration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Registration Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/feedback/me": {
+      "put": {
+        "tags": [
+          "registrations",
+          "feedback"
+        ],
+        "summary": "Submit or replace the current user's post-event feedback",
+        "description": "Upsert the attendee's feedback once the event has ended.",
+        "operationId": "submit_feedback_api_v1_events__event_id__feedback_me_put",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackSubmit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFeedbackRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "List the updates of a published event",
+        "description": "Return the public updates feed of one event, newest first.",
+        "operationId": "list_event_updates_api_v1_events__event_id__notifications_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventUpdateList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Broadcast an update to the attendees of an event",
+        "description": "Persist the broadcast and fan it out to the selected audience.",
+        "operationId": "broadcast_event_update_api_v1_events__event_id__notifications_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementRead"
                 }
               }
             }
@@ -1428,6 +1744,311 @@
         }
       }
     },
+    "/api/v1/events/{event_id}/staff": {
+      "get": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "List the staff of an event with on-site status",
+        "description": "Return a page of the event staff and how many are checked in.",
+        "operationId": "list_event_staff_api_v1_events__event_id__staff_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Assign a single-event staff member by email",
+        "operationId": "assign_event_staff_api_v1_events__event_id__staff_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventStaffCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffMemberRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/staff/me/check-in": {
+      "put": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Check the current user in on site",
+        "description": "Create the staff row if the user is an organizer member, then check in.",
+        "operationId": "self_check_in_api_v1_events__event_id__staff_me_check_in_put",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffMemberRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Check the current user out on site",
+        "description": "Clear the current user's arrival time; repeated calls are harmless.",
+        "operationId": "self_check_out_api_v1_events__event_id__staff_me_check_in_delete",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/staff/{user_id}": {
+      "delete": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Remove a single-event staff member",
+        "description": "Delete the assignment; repeated calls are harmless.",
+        "operationId": "remove_event_staff_api_v1_events__event_id__staff__user_id__delete",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Update a staff member's check-in or role label",
+        "operationId": "update_event_staff_api_v1_events__event_id__staff__user_id__patch",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventStaffUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStaffMemberRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events/{event_id}/agenda-items": {
       "get": {
         "tags": [
@@ -1690,6 +2311,100 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/tracks": {
+      "post": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Create a track of an event",
+        "operationId": "create_track_api_v1_events__event_id__tracks_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/speakers": {
+      "post": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Create a speaker",
+        "operationId": "create_speaker_api_v1_speakers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakerCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakerRead"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2000,6 +2715,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VenueRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/venues/{venue_id}/rooms": {
+      "post": {
+        "tags": [
+          "venues"
+        ],
+        "summary": "Create Room",
+        "operationId": "create_room_api_v1_venues__venue_id__rooms_post",
+        "parameters": [
+          {
+            "name": "venue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Venue Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomRead"
                 }
               }
             }
@@ -3435,6 +4203,86 @@
         ],
         "title": "AgendaSelectionRead"
       },
+      "AnnouncementAudience": {
+        "type": "string",
+        "enum": [
+          "ALL_REGISTERED",
+          "SESSION_PLANS"
+        ],
+        "title": "AnnouncementAudience"
+      },
+      "AnnouncementCreate": {
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/AnnouncementAudience"
+          },
+          "channel": {
+            "type": "string",
+            "const": "ANNOUNCEMENT",
+            "title": "Channel",
+            "default": "ANNOUNCEMENT"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Body"
+          },
+          "sendEmail": {
+            "type": "boolean",
+            "title": "Sendemail",
+            "default": true
+          },
+          "sendWebPush": {
+            "type": "boolean",
+            "title": "Sendwebpush",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "audience",
+          "body"
+        ],
+        "title": "AnnouncementCreate"
+      },
+      "AnnouncementRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sentat"
+          },
+          "recipientCount": {
+            "type": "integer",
+            "title": "Recipientcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sentAt",
+          "recipientCount"
+        ],
+        "title": "AnnouncementRead"
+      },
       "CalendarAuthorization": {
         "properties": {
           "authorizationUrl": {
@@ -3576,6 +4424,101 @@
         ],
         "title": "CalendarSyncCreate"
       },
+      "CheckInRead": {
+        "properties": {
+          "registrationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Registrationid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Userid"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RegistrationStatus"
+          },
+          "checkedInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedinat"
+          },
+          "alreadyCheckedIn": {
+            "type": "boolean",
+            "title": "Alreadycheckedin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "registrationId",
+          "userId",
+          "name",
+          "email",
+          "passCode",
+          "status",
+          "checkedInAt",
+          "alreadyCheckedIn"
+        ],
+        "title": "CheckInRead"
+      },
+      "CheckInRequest": {
+        "properties": {
+          "passCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passcode"
+          },
+          "registrationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrationid"
+          }
+        },
+        "type": "object",
+        "title": "CheckInRequest",
+        "description": "Check in by scanned pass code or by manual registration id."
+      },
       "DevPushNotificationCreate": {
         "properties": {
           "subscriptionId": {
@@ -3673,6 +4616,68 @@
           "timezone"
         ],
         "title": "EventCreate"
+      },
+      "EventFeedbackRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Userid"
+          },
+          "overallRating": {
+            "type": "integer",
+            "title": "Overallrating"
+          },
+          "venueRating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venuerating"
+          },
+          "sessionRatings": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackSessionRatingRead"
+            },
+            "type": "array",
+            "title": "Sessionratings"
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submittedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "userId",
+          "overallRating",
+          "venueRating",
+          "sessionRatings",
+          "comment",
+          "submittedAt"
+        ],
+        "title": "EventFeedbackRead"
       },
       "EventList": {
         "properties": {
@@ -4114,6 +5119,152 @@
         "type": "object",
         "title": "EventPerkUpdate"
       },
+      "EventStaffCreate": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "roleLabel": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Rolelabel",
+            "default": "Staff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "EventStaffCreate"
+      },
+      "EventStaffList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventStaffMemberRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "checkedInCount": {
+            "type": "integer",
+            "title": "Checkedincount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "checkedInCount"
+        ],
+        "title": "EventStaffList"
+      },
+      "EventStaffMemberRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Userid"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "roleLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolelabel"
+          },
+          "checkedInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedinat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "userId",
+          "name",
+          "email",
+          "roleLabel",
+          "checkedInAt"
+        ],
+        "title": "EventStaffMemberRead"
+      },
+      "EventStaffUpdate": {
+        "properties": {
+          "checkedIn": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedin"
+          },
+          "roleLabel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolelabel"
+          }
+        },
+        "type": "object",
+        "title": "EventStaffUpdate"
+      },
       "EventStatus": {
         "type": "string",
         "enum": [
@@ -4363,6 +5514,79 @@
         "type": "object",
         "title": "EventUpdate"
       },
+      "EventUpdateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventUpdateRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "EventUpdateList"
+      },
+      "EventUpdateRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "channel": {
+            "type": "string",
+            "const": "ANNOUNCEMENT",
+            "title": "Channel",
+            "default": "ANNOUNCEMENT"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sentat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "title",
+          "body",
+          "sentAt"
+        ],
+        "title": "EventUpdateRead"
+      },
       "EventVisibility": {
         "type": "string",
         "enum": [
@@ -4371,6 +5595,87 @@
           "PUBLIC"
         ],
         "title": "EventVisibility"
+      },
+      "FeedbackSessionRatingRead": {
+        "properties": {
+          "agendaItemId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agendaitemid"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agendaItemId",
+          "rating"
+        ],
+        "title": "FeedbackSessionRatingRead"
+      },
+      "FeedbackSessionRatingWrite": {
+        "properties": {
+          "agendaItemId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agendaitemid"
+          },
+          "rating": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agendaItemId",
+          "rating"
+        ],
+        "title": "FeedbackSessionRatingWrite"
+      },
+      "FeedbackSubmit": {
+        "properties": {
+          "overallRating": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Overallrating"
+          },
+          "venueRating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venuerating"
+          },
+          "sessionRatings": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackSessionRatingWrite"
+            },
+            "type": "array",
+            "title": "Sessionratings"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 5000,
+            "title": "Comment",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "overallRating"
+        ],
+        "title": "FeedbackSubmit"
       },
       "GlobalRole": {
         "type": "string",
@@ -4606,6 +5911,10 @@
             "format": "uuid",
             "title": "Userid"
           },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
+          },
           "status": {
             "$ref": "#/components/schemas/RegistrationStatus"
           },
@@ -4628,6 +5937,10 @@
           },
           "event": {
             "$ref": "#/components/schemas/EventSummary"
+          },
+          "feedbackSubmitted": {
+            "type": "boolean",
+            "title": "Feedbacksubmitted"
           }
         },
         "type": "object",
@@ -4635,10 +5948,12 @@
           "id",
           "eventId",
           "userId",
+          "passCode",
           "status",
           "createdAt",
           "checkedInAt",
-          "event"
+          "event",
+          "feedbackSubmitted"
         ],
         "title": "MyRegistrationRead",
         "description": "A registration together with the event it belongs to."
@@ -5086,6 +6401,10 @@
             "type": "integer",
             "title": "Total"
           },
+          "checkedInCount": {
+            "type": "integer",
+            "title": "Checkedincount"
+          },
           "limit": {
             "type": "integer",
             "title": "Limit"
@@ -5099,6 +6418,7 @@
         "required": [
           "items",
           "total",
+          "checkedInCount",
           "limit",
           "offset"
         ],
@@ -5127,6 +6447,14 @@
             ],
             "title": "Name"
           },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
+          },
           "status": {
             "$ref": "#/components/schemas/RegistrationStatus"
           },
@@ -5153,6 +6481,8 @@
           "registrationId",
           "userId",
           "name",
+          "email",
+          "passCode",
           "status",
           "createdAt",
           "checkedInAt"
@@ -5176,6 +6506,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Userid"
+          },
+          "passCode": {
+            "type": "string",
+            "title": "Passcode"
           },
           "status": {
             "$ref": "#/components/schemas/RegistrationStatus"
@@ -5203,6 +6537,7 @@
           "id",
           "eventId",
           "userId",
+          "passCode",
           "status",
           "createdAt",
           "checkedInAt"
@@ -5219,6 +6554,68 @@
           "NO_SHOW"
         ],
         "title": "RegistrationStatus"
+      },
+      "RoomCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name"
+          },
+          "floor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "mapX": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapx"
+          },
+          "mapY": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "RoomCreate"
       },
       "RoomRead": {
         "properties": {
@@ -5437,6 +6834,60 @@
         },
         "type": "object",
         "title": "SpeakerAssignmentWrite"
+      },
+      "SpeakerCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "links": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SpeakerCreate"
       },
       "SpeakerRead": {
         "properties": {
@@ -5922,6 +7373,28 @@
         ],
         "title": "TimeSlotWrite"
       },
+      "TrackCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "default": "#3B82F6"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TrackCreate"
+      },
       "TrackRead": {
         "properties": {
           "id": {
@@ -6021,6 +7494,58 @@
           "DELETED"
         ],
         "title": "UserStatus"
+      },
+      "UserUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Language"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "notificationsEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notificationsenabled"
+          }
+        },
+        "type": "object",
+        "title": "UserUpdate",
+        "description": "Body of `PATCH /api/v1/users/me`; every field is optional."
       },
       "ValidationError": {
         "properties": {
