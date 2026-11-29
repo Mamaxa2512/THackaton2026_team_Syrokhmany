@@ -27,8 +27,12 @@ from app.db.base import Base
 from app.db.session import get_engine, get_sessionmaker
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
 from app.events.models import Event, EventPerk, Room, Venue
-from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
-from app.organizers.models import Organizer, OrganizerMembership
+from app.notifications.enums import AnnouncementAudience
+from app.notifications.models import EventAnnouncement
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
+from app.organizers.models import EventStaff, Organizer, OrganizerMembership
+from app.participation.enums import RegistrationStatus
+from app.participation.models import AgendaSelection, EventRegistration
 from app.tasks.enums import TaskPriority, TaskStatus
 from app.tasks.models import Task
 from app.users.models import GlobalRole, User, UserStatus
@@ -46,6 +50,10 @@ _USERS: tuple[tuple[str, str, str, GlobalRole], ...] = (
     ("admin", "admin@demo.telekom.test", "Ada Admin", GlobalRole.ADMIN),
     ("lead", "lead@demo.telekom.test", "Lea Lead", GlobalRole.USER),
     ("staff", "staff@demo.telekom.test", "Sam Staff", GlobalRole.USER),
+    ("attendee1", "attendee1@demo.telekom.test", "Jonas Lindner", GlobalRole.USER),
+    ("attendee2", "attendee2@demo.telekom.test", "Mira Novak", GlobalRole.USER),
+    ("attendee3", "attendee3@demo.telekom.test", "Alex Müller", GlobalRole.USER),
+    ("attendee4", "attendee4@demo.telekom.test", "Sofia Rossi", GlobalRole.USER),
 )
 
 _MEMBERSHIPS: tuple[tuple[str, str, OrganizerRole], ...] = (
@@ -328,6 +336,46 @@ _TASKS: tuple[_TaskSpec, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class _RegistrationSpec:
+    user_key: str
+    pass_code: str
+    status: RegistrationStatus
+    checked_in: bool
+
+
+_REGISTRATIONS: tuple[_RegistrationSpec, ...] = (
+    _RegistrationSpec("attendee1", "DT-DEMO-0001", RegistrationStatus.ATTENDED, True),
+    _RegistrationSpec("attendee2", "DT-DEMO-0002", RegistrationStatus.ATTENDED, True),
+    _RegistrationSpec("attendee3", "DT-DEMO-0003", RegistrationStatus.CONFIRMED, False),
+    _RegistrationSpec("attendee4", "DT-DEMO-0004", RegistrationStatus.CONFIRMED, False),
+)
+
+
+@dataclass(frozen=True)
+class _EventStaffSpec:
+    user_key: str
+    role: EventRole
+    role_label: str
+    checked_in: bool
+
+
+_EVENT_STAFF: tuple[_EventStaffSpec, ...] = (
+    _EventStaffSpec("lead", EventRole.LEAD, "Event Lead", True),
+    _EventStaffSpec("staff", EventRole.STAFF, "Check-in Desk", False),
+)
+
+_ANNOUNCEMENT_TITLE = "Welcome to the Tech Summit"
+_ANNOUNCEMENT_BODY = (
+    "Doors open at 08:30. Please have your pass code ready at the check-in desk in the "
+    "ground-floor foyer. The opening keynote starts at 09:30 on the Innovation Stage, "
+    "followed by a day of talks, panels and the hands-on AI workshop. Lunch is served "
+    "from 12:15, and the closing session wraps up at 17:00."
+)
+
+_OPENING_KEYNOTE_KEY = "opening-keynote"
+
+
 def _seed_id(key: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"event-experience-seed:{key}")
 
@@ -608,6 +656,67 @@ async def seed(session: AsyncSession) -> None:
             completed_at=task.completed_at,
         )
 
+    for registration_spec in _REGISTRATIONS:
+        registration_id = _seed_id(
+            f"event-registration:{PUBLISHED_EVENT_SLUG}:{registration_spec.user_key}"
+        )
+        await _insert_if_missing(
+            session,
+            EventRegistration,
+            registration_id,
+            id=registration_id,
+            event_id=published_event_id,
+            user_id=user_ids[registration_spec.user_key],
+            pass_code=registration_spec.pass_code,
+            status=registration_spec.status,
+            created_at=SEED_AT,
+            checked_in_at=SEED_AT if registration_spec.checked_in else None,
+        )
+
+    for staff_spec in _EVENT_STAFF:
+        event_staff_id = _seed_id(f"event-staff:{PUBLISHED_EVENT_SLUG}:{staff_spec.user_key}")
+        await _insert_if_missing(
+            session,
+            EventStaff,
+            event_staff_id,
+            id=event_staff_id,
+            event_id=published_event_id,
+            user_id=user_ids[staff_spec.user_key],
+            role=staff_spec.role,
+            role_label=staff_spec.role_label,
+            since=SEED_AT,
+            checked_in_at=SEED_AT if staff_spec.checked_in else None,
+        )
+
+    announcement_id = _seed_id(f"event-announcement:{PUBLISHED_EVENT_SLUG}:welcome")
+    await _insert_if_missing(
+        session,
+        EventAnnouncement,
+        announcement_id,
+        id=announcement_id,
+        event_id=published_event_id,
+        created_by_id=admin_id,
+        title=_ANNOUNCEMENT_TITLE,
+        body=_ANNOUNCEMENT_BODY,
+        audience=AnnouncementAudience.ALL_REGISTERED,
+        recipient_count=len(_REGISTRATIONS),
+        sent_at=SEED_AT,
+        created_at=SEED_AT,
+    )
+
+    agenda_selection_id = _seed_id(
+        f"agenda-selection:{PUBLISHED_EVENT_SLUG}:attendee1:{_OPENING_KEYNOTE_KEY}"
+    )
+    await _insert_if_missing(
+        session,
+        AgendaSelection,
+        agenda_selection_id,
+        id=agenda_selection_id,
+        user_id=user_ids["attendee1"],
+        agenda_item_id=_seed_id(f"agenda-item:{_OPENING_KEYNOTE_KEY}"),
+        created_at=SEED_AT,
+    )
+
 
 async def _run() -> None:
     try:
@@ -625,6 +734,7 @@ def main() -> None:
     print(
         "Demo data ready.\n"
         "  users: admin@demo.telekom.test, lead@demo.telekom.test, staff@demo.telekom.test\n"
+        "  attendees: attendee1..4@demo.telekom.test\n"
         f"  password: {DEMO_PASSWORD}\n"
         f"  events: {PUBLISHED_EVENT_SLUG} (published), {DRAFT_EVENT_SLUG} (draft)"
     )
