@@ -9,12 +9,12 @@ export type StatusChipVariant =
   | 'cancelled'
 
 const STYLES: Record<StatusChipVariant, string> = {
-  live: 'bg-primary text-white font-semibold tracking-wide',
-  upcoming: 'bg-[#EBEBED] text-foreground font-semibold',
+  live: 'bg-primary text-primary-foreground font-semibold tracking-wide',
+  upcoming: 'bg-muted text-muted-foreground font-semibold',
   ended: 'bg-transparent px-0 text-muted-foreground font-medium',
   registered: 'bg-dark-card text-white font-semibold',
-  draft: 'bg-amber-100 text-amber-900 font-semibold',
-  cancelled: 'bg-red-100 text-red-800 font-semibold',
+  draft: 'bg-warning-surface text-warning-foreground font-semibold',
+  cancelled: 'bg-destructive/15 text-destructive font-semibold',
 }
 
 const LABELS: Record<StatusChipVariant, string> = {

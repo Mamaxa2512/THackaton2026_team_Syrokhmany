@@ -175,7 +175,7 @@ export function OrganizerAgendaPage() {
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as AgendaItemType)}
-                className="flex min-h-[48px] w-full rounded-[12px] border border-input-border bg-white/95 px-4 py-3 text-[15px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="flex min-h-[48px] w-full rounded-[12px] border border-input-border bg-surface/90 px-4 py-3 text-[15px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
                 {AGENDA_TYPES.map((itemType) => (
                   <option key={itemType.value} value={itemType.value}>
@@ -209,7 +209,7 @@ export function OrganizerAgendaPage() {
                   <select
                     value={format}
                     onChange={(e) => setFormat(e.target.value as SessionFormat)}
-                    className="flex min-h-[48px] w-full rounded-[12px] border border-input-border bg-white/95 px-4 py-3 text-[15px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    className="flex min-h-[48px] w-full rounded-[12px] border border-input-border bg-surface/90 px-4 py-3 text-[15px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                   >
                     {SESSION_FORMATS.map((sessionFormat) => (
                       <option key={sessionFormat.value} value={sessionFormat.value}>

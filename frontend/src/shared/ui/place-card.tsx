@@ -25,16 +25,7 @@ export function PlaceCard({
         className,
       )}
     >
-      <div className="relative flex h-[120px] flex-col items-center justify-center gap-1.5 bg-[#E7ECEF]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-35"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #cbd5e1 1px, transparent 1px), linear-gradient(to bottom, #cbd5e1 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-          }}
-        />
+      <div className="map-grid relative flex h-[120px] flex-col items-center justify-center gap-1.5 bg-surface-strong/80">
         <MapPin
           className="relative h-8 w-8 text-primary"
           strokeWidth={2.2}

@@ -28,7 +28,7 @@ export function EventCard({ event, onClick }: EventCardProps) {
     <button
       type="button"
       onClick={onClick}
-      className="card-elevated w-full cursor-pointer rounded-[18px] border border-black/[0.045] bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-black/[0.09] hover:shadow-md active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-ring"
+      className="card-elevated w-full cursor-pointer rounded-[18px] border border-border/70 bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <StatusChip status={chipStatus} />

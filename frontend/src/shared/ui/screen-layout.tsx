@@ -65,7 +65,7 @@ export function ScreenLayout({
         {!isOnline && (
           <div
             role="status"
-            className="flex items-center justify-center gap-2 bg-amber-100/90 px-4 py-1.5 text-xs font-medium text-amber-950 backdrop-blur"
+            className="flex items-center justify-center gap-2 bg-warning-surface px-4 py-1.5 text-xs font-medium text-warning-foreground backdrop-blur"
           >
             <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
             <span>You are offline — showing cached data.</span>

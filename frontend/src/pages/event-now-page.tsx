@@ -103,7 +103,7 @@ export function EventNowPage() {
             <h3 className="mt-2 text-[20px] font-bold tracking-tight text-foreground">
               {nextItem.title}
             </h3>
-            <p className="mt-1 text-[14px] font-medium text-[#B45309]">
+            <p className="mt-1 text-[14px] font-medium text-warning-foreground">
               {nextItem.room ? `${nextItem.room.name}` : 'Main Stage'}
               {conflictingWithNext
                 ? ` · Overlaps with ${conflictingWithNext.title}`
@@ -175,16 +175,7 @@ export function EventNowPage() {
         onClose={() => setDirectionsOpen(false)}
       >
         <div className="space-y-4">
-          <div className="relative h-[180px] w-full overflow-hidden rounded-[16px] bg-[#E7ECEF]">
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 opacity-40"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, #cbd5e1 1px, transparent 1px), linear-gradient(to bottom, #cbd5e1 1px, transparent 1px)',
-                backgroundSize: '24px 24px',
-              }}
-            />
+          <div className="map-grid map-grid-fine relative h-[180px] w-full overflow-hidden rounded-[16px] bg-surface-strong/80">
             <div
               className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
               style={{

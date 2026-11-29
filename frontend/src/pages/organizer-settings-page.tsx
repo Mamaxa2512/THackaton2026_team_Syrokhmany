@@ -322,7 +322,7 @@ export function OrganizerSettingsPage() {
               id="event-staff-role"
               value={staffRole}
               onChange={(e) => setStaffRole(e.target.value as EventRole)}
-              className="min-h-[48px] w-full rounded-[12px] border border-input-border bg-white/95 px-4 py-3 text-[15px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="min-h-[48px] w-full rounded-[12px] border border-input-border bg-surface/90 px-4 py-3 text-[15px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             >
               {EVENT_ROLE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>

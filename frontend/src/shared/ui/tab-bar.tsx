@@ -172,12 +172,12 @@ export function TabBar({
     return (
       <nav
         aria-label="Desktop navigation"
-        className="glass-panel sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col border-y-0 border-l-0 border-r border-black/[0.06] bg-white/85 md:flex"
+        className="glass-panel sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col border-y-0 border-l-0 border-r border-border/70 md:flex"
       >
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="flex min-h-[76px] items-center gap-3 border-b border-black/[0.06] px-5 text-left"
+          className="flex min-h-[76px] items-center gap-3 border-b border-border/70 px-5 text-left"
         >
           <span className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] bg-primary text-[21px] font-bold text-white shadow-sm">
             T
@@ -211,7 +211,7 @@ export function TabBar({
                           'flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-ring',
                           active
                             ? 'bg-primary-soft font-semibold text-primary'
-                            : 'font-medium text-muted-foreground hover:bg-black/[0.04] hover:text-foreground',
+                            : 'font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
                         )}
                       >
                         <Icon className="h-4 w-4 shrink-0" strokeWidth={active ? 2.1 : 1.8} />
@@ -225,7 +225,7 @@ export function TabBar({
           ))}
         </div>
 
-        <div className="border-t border-black/[0.06] px-4 py-3 text-[11px] text-muted-foreground">
+        <div className="border-t border-border/70 px-4 py-3 text-[11px] text-muted-foreground">
           Designed for every event moment
         </div>
       </nav>
@@ -235,7 +235,7 @@ export function TabBar({
   return (
     <nav
       aria-label="Primary navigation"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/78 shadow-[0_-6px_24px_rgba(20,20,22,0.05)] backdrop-blur-xl md:hidden"
+      className="glass-bar pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border/70 md:hidden"
     >
       <ul
         className={cn(

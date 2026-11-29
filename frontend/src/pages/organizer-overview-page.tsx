@@ -157,7 +157,7 @@ export function OrganizerOverviewPage() {
           <button
             type="button"
             onClick={handleAttendeePreview}
-            className="glass-panel inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-foreground transition-all hover:bg-white active:scale-95"
+            className="glass-panel inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-foreground transition-all hover:bg-surface-strong/70 active:scale-95"
           >
             <Eye className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             Attendee view
@@ -215,7 +215,7 @@ export function OrganizerOverviewPage() {
             <div className="rounded-[12px] bg-background/80 p-3">
               <div className="flex items-center justify-between text-[12px] text-muted-foreground">
                 <span>Staff on-site</span>
-                <span className="font-bold text-[#15803D]">
+                <span className="font-bold text-success">
                   {staffPct === null ? '—' : `${staffPct}%`}
                 </span>
               </div>
@@ -327,13 +327,13 @@ export function OrganizerOverviewPage() {
                 >
                   {item.ok ? (
                     <Check
-                      className="h-4 w-4 shrink-0 text-[#15803D]"
+                      className="h-4 w-4 shrink-0 text-success"
                       strokeWidth={2.6}
                       aria-hidden="true"
                     />
                   ) : (
                     <AlertCircle
-                      className="h-4 w-4 shrink-0 text-[#B45309]"
+                      className="h-4 w-4 shrink-0 text-warning-foreground"
                       strokeWidth={2.4}
                       aria-hidden="true"
                     />

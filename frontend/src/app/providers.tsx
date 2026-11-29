@@ -4,6 +4,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import type { ReactNode } from 'react'
 import { USE_MOCK_API } from '@/shared/api/config'
 import { ToastProvider } from '@/shared/ui/toast'
+import { ThemeProvider } from './theme-provider'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,19 +30,21 @@ interface AppProvidersProps {
 
 export function AppProviders({ children }: AppProvidersProps) {
   return (
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{
-        persister: localStoragePersister,
-        maxAge: 1000 * 60 * 60 * 24,
-        buster: 'live-api-v2',
-        dehydrateOptions: {
-          shouldDehydrateQuery: (query) =>
-            query.state.status === 'success' && query.queryKey[0] !== 'auth',
-        },
-      }}
-    >
-      <ToastProvider>{children}</ToastProvider>
-    </PersistQueryClientProvider>
+    <ThemeProvider>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{
+          persister: localStoragePersister,
+          maxAge: 1000 * 60 * 60 * 24,
+          buster: 'live-api-v2',
+          dehydrateOptions: {
+            shouldDehydrateQuery: (query) =>
+              query.state.status === 'success' && query.queryKey[0] !== 'auth',
+          },
+        }}
+      >
+        <ToastProvider>{children}</ToastProvider>
+      </PersistQueryClientProvider>
+    </ThemeProvider>
   )
 }

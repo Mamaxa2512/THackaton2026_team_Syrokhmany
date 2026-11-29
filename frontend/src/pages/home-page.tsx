@@ -171,7 +171,7 @@ export function HomePage() {
           </h2>
 
           {!isPending && events.length === 0 && (
-            <div className="rounded-[20px] border border-black/[0.045] bg-surface p-7 text-center text-[14px] text-muted-foreground shadow-sm">
+            <div className="glass-panel rounded-[20px] p-7 text-center text-[14px] text-muted-foreground">
               No events yet. Create your first event or join via QR code.
             </div>
           )}

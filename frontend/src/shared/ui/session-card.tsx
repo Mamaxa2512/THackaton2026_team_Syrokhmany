@@ -34,8 +34,8 @@ export function SessionCard({
         className={cn(
           'w-full cursor-pointer rounded-[14px] px-4 py-3.5 text-left text-[14px] transition-all duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-ring',
           state === 'selected'
-            ? 'border-2 border-primary bg-white font-medium text-foreground shadow-xs'
-            : 'border border-black/[0.04] bg-white/75 text-muted-foreground backdrop-blur-sm hover:bg-white',
+            ? 'border-2 border-primary bg-surface font-medium text-foreground shadow-xs'
+            : 'border border-border/70 bg-surface/70 text-muted-foreground backdrop-blur-sm hover:bg-surface',
         )}
       >
         {item.title}
@@ -51,11 +51,11 @@ export function SessionCard({
       onClick={onClick}
       className={cn(
         'card-elevated flex h-full w-full cursor-pointer flex-col justify-between rounded-[16px] p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-ring',
-        state === 'selected' && 'border-2 border-primary bg-white shadow-md',
+        state === 'selected' && 'border-2 border-primary bg-surface shadow-md',
         state === 'default' &&
-          'border border-black/[0.045] bg-surface hover:border-black/[0.09]',
+          'border border-border/70 bg-surface hover:border-primary/40',
         state === 'dimmed' &&
-          'border border-black/[0.04] bg-white/70 opacity-65 hover:opacity-85',
+          'border border-border/70 bg-surface/60 opacity-65 hover:opacity-85',
       )}
     >
       <div>
