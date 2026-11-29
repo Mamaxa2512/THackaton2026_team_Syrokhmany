@@ -1,4 +1,12 @@
-import { Coffee, Gift, MapPin, MessageCircle, Target, Utensils } from 'lucide-react'
+import {
+  Coffee,
+  ExternalLink,
+  Gift,
+  MapPin,
+  MessageCircle,
+  Target,
+  Utensils,
+} from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { PerkCategory } from '@/entities/domain'
 import { useCurrentUser } from '@/features/auth/use-auth'
@@ -15,6 +23,7 @@ import {
   getEventPhase,
   getShortTimezoneName,
 } from '@/shared/lib/date'
+import { getGoogleMapsSearchUrl } from '@/shared/lib/maps'
 import { exportAgendaAsPrintablePdf } from '@/shared/lib/export'
 import { Button } from '@/shared/ui/button'
 import { ScreenLayout } from '@/shared/ui/screen-layout'
@@ -99,6 +108,9 @@ export function EventOverviewPage() {
   const startTime = formatTimeInTimezone(event.startAt, event.timezone)
   const endTime = formatTimeInTimezone(event.endAt, event.timezone)
   const activePerks = event.perks.filter((p) => p.isActive)
+  const mapsUrl = event.venue
+    ? getGoogleMapsSearchUrl(event.venue.name, event.venue.address)
+    : null
 
   const handleRegister = async () => {
     if (!user) {
@@ -205,6 +217,22 @@ export function EventOverviewPage() {
                 ? `${event.venue.name}${event.venue.hall ? ` · ${event.venue.hall}` : ''}`
                 : 'Online'}
             </p>
+            {event.venue?.address && (
+              <p className="mt-0.5 text-[14px] text-muted-foreground">
+                {event.venue.address}
+              </p>
+            )}
+            {mapsUrl && (
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-primary hover:underline"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                Open in Google Maps
+              </a>
+            )}
           </div>
 
           <div>
@@ -318,7 +346,7 @@ export function EventOverviewPage() {
             onClick={() => navigate(`/events/${event.slug}/questions`)}
           >
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            Ask organizers privately
+            Report an event issue
           </Button>
 
           <Button variant="secondary" fullWidth onClick={handleExportPdf}>

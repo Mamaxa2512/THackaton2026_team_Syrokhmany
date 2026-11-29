@@ -3,50 +3,66 @@
 This is a development/provisioning CLI and deliberately sits outside the
 request-path service/repository layering. Run it with
 `uv run python -m app.seed` from `backend/src`. Every row gets a deterministic
-UUID and is inserted only when it is missing, so the command is safe to re-run
-against the same database.
+UUID and is inserted only when missing, so repeated runs preserve user changes.
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.db.models  # noqa: F401  # register every mapper before relationships resolve
 from app.agenda.enums import AgendaItemType, SessionFormat, SessionStatus, SpeakerRole
 from app.agenda.models import AgendaItem, Session, SessionSpeaker, Speaker, TimeSlot, Track
+from app.core.config import get_settings
 from app.core.enums import Language
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_engine, get_sessionmaker
 from app.events.enums import EventStatus, EventType, EventVisibility, PerkCategory
 from app.events.models import Event, EventPerk, Room, Venue
-from app.organizers.enums import MembershipStatus, OrganizerRole, OrgStatus
-from app.organizers.models import Organizer, OrganizerMembership
+from app.notifications.enums import EventUpdateAudience, EventUpdateChannel
+from app.notifications.models import EventUpdate, EventUpdatePreference
+from app.organizers.enums import EventRole, MembershipStatus, OrganizerRole, OrgStatus
+from app.organizers.models import EventStaff, Organizer, OrganizerMembership
+from app.participation.enums import RegistrationStatus
+from app.participation.models import (
+    AgendaSelection,
+    EventExpectation,
+    EventFeedback,
+    EventQuestion,
+    EventRegistration,
+)
 from app.tasks.enums import TaskPriority, TaskStatus
 from app.tasks.models import Task
 from app.users.models import GlobalRole, User, UserStatus
 
 DEMO_PASSWORD = "Demo1234!"
 
-EVENT_TIMEZONE_NAME = "Europe/Berlin"
+EVENT_TIMEZONE_NAME = "Europe/Bratislava"
+_LEGACY_EVENT_TIMEZONE_NAME = "Europe/Berlin"
 EVENT_TIMEZONE = ZoneInfo(EVENT_TIMEZONE_NAME)
 SEED_AT = datetime(2026, 1, 15, 9, 0, tzinfo=UTC)
 
 PUBLISHED_EVENT_SLUG = "telekom-tech-summit-2027"
 DRAFT_EVENT_SLUG = "telekom-cloud-workshop-2027"
+LIVE_EVENT_SLUG = "telekom-ai-lab-live-demo"
+PAST_EVENT_SLUG = "telekom-innovation-day-demo"
 
 _USERS: tuple[tuple[str, str, str, GlobalRole], ...] = (
     ("admin", "admin@example.com", "Ada Admin", GlobalRole.ADMIN),
     ("lead", "lead@example.com", "Lea Lead", GlobalRole.USER),
     ("staff", "staff@example.com", "Sam Staff", GlobalRole.USER),
     ("attendee", "attendee@example.com", "Alex Attendee", GlobalRole.USER),
+    ("attendee2", "attendee2@example.com", "Jamie Chen", GlobalRole.USER),
+    ("volunteer", "volunteer@example.com", "Morgan Volunteer", GlobalRole.USER),
 )
 
 _MEMBERSHIPS: tuple[tuple[str, str, OrganizerRole], ...] = (
@@ -68,10 +84,11 @@ _TRACKS: tuple[tuple[str, str, str], ...] = (
     ("culture-people", "Culture & People", "#D97706"),
 )
 
-_SPEAKERS: tuple[tuple[str, str, str, str, dict[str, str]], ...] = (
+_SPEAKERS: tuple[tuple[str, str, str, str, str, dict[str, str]], ...] = (
     (
         "lena-hoffmann",
         "Dr. Lena Hoffmann",
+        "lena.hoffmann@example.com",
         "Head of AI Networks at Telekom Innovation Laboratories, working on self-optimising "
         "mobile networks.",
         "Telekom Innovation Laboratories",
@@ -80,6 +97,7 @@ _SPEAKERS: tuple[tuple[str, str, str, str, dict[str, str]], ...] = (
     (
         "miguel-santos",
         "Miguel Santos",
+        "miguel.santos@example.com",
         "Principal cloud architect who moved core telco workloads onto Kubernetes.",
         "Telekom Cloud Services",
         {"profile": "https://example.com/speakers/miguel-santos"},
@@ -87,6 +105,7 @@ _SPEAKERS: tuple[tuple[str, str, str, str, dict[str, str]], ...] = (
     (
         "aisha-rahman",
         "Aisha Rahman",
+        "aisha.rahman@example.com",
         "Product lead for inclusive design, focused on accessibility and multilingual journeys.",
         "Telekom Consumer Products",
         {"profile": "https://example.com/speakers/aisha-rahman"},
@@ -94,6 +113,7 @@ _SPEAKERS: tuple[tuple[str, str, str, str, dict[str, str]], ...] = (
     (
         "jonas-weber",
         "Jonas Weber",
+        "jonas.weber@example.com",
         "Machine learning engineer building generative AI services and their guardrails.",
         "Telekom AI Lab",
         {"profile": "https://example.com/speakers/jonas-weber"},
@@ -101,6 +121,7 @@ _SPEAKERS: tuple[tuple[str, str, str, str, dict[str, str]], ...] = (
     (
         "sofia-petrova",
         "Sofia Petrova",
+        "sofia.petrova@example.com",
         "Operations engineer automating network rollout and incident response.",
         "Telekom Network Operations",
         {"profile": "https://example.com/speakers/sofia-petrova"},
@@ -108,6 +129,7 @@ _SPEAKERS: tuple[tuple[str, str, str, str, dict[str, str]], ...] = (
     (
         "nina-braun",
         "Nina Braun",
+        "nina.braun@example.com",
         "Moderator and culture advocate, hosting conversations on people and technology.",
         "Telekom People & Culture",
         {"profile": "https://example.com/speakers/nina-braun"},
@@ -200,6 +222,140 @@ _SESSIONS: dict[str, tuple[str, SessionFormat, str, str, tuple[tuple[str, Speake
     ),
 }
 
+_SPEECH_TEXT: dict[str, str] = {
+    "ai-at-scale": (
+        "Good morning, everyone. A mobile network is a living system: traffic shifts by the "
+        "minute, radio conditions change by the block, and demand is never perfectly "
+        "predictable.\n\n"
+        "Our goal is not to automate decisions blindly. We combine carefully bounded models with "
+        "network measurements, clear confidence thresholds, and an operator in the loop. The "
+        "system can recommend a handover or flag a congestion risk; engineers retain visibility "
+        "into why that recommendation was made and can override it at any time.\n\n"
+        "We begin with a small region, compare every recommendation against a stable baseline, "
+        "and expand only when reliability and customer experience improve. That is how AI becomes "
+        "useful infrastructure: measurable, explainable, and designed to fail safely."
+    ),
+    "cloud-native-telco": (
+        "A cloud-native network is more than a collection of containers. It is an operating model "
+        "that lets teams ship small changes, observe them, and recover quickly.\n\n"
+        "We separate control and data planes, define resource budgets, and make every service "
+        "observable from the first deployment. Automated tests cover configuration and failure "
+        "modes, while progressive delivery limits the impact of a bad release.\n\n"
+        "The lesson is to modernise incrementally. Start with one service and one clear measure "
+        "of success, then let evidence—not fashion—guide the next migration."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class _DemoAgendaSpec:
+    key: str
+    title: str
+    item_type: AgendaItemType
+    start_offset_minutes: int
+    duration_minutes: int
+    description: str | None = None
+    session_format: SessionFormat | None = None
+    session_status: SessionStatus = SessionStatus.SCHEDULED
+    track_key: str | None = None
+    room_key: str | None = None
+    speaker_roles: tuple[tuple[str, SpeakerRole], ...] = ()
+    speech_text: str | None = None
+
+
+_LIVE_AGENDA: tuple[_DemoAgendaSpec, ...] = (
+    _DemoAgendaSpec(
+        "doors",
+        "Doors open & networking",
+        AgendaItemType.LOGISTICS,
+        0,
+        30,
+    ),
+    _DemoAgendaSpec(
+        "trustworthy-ai",
+        "Live demo: Trustworthy AI in the network",
+        AgendaItemType.SESSION,
+        45,
+        60,
+        "A live walkthrough of network optimisation with transparent safeguards.",
+        SessionFormat.TALK,
+        SessionStatus.LIVE,
+        "ai",
+        "innovation-stage",
+        (("lena-hoffmann", SpeakerRole.SPEAKER),),
+        _SPEECH_TEXT["ai-at-scale"],
+    ),
+    _DemoAgendaSpec(
+        "build-with-api",
+        "Workshop: Build with the event API",
+        AgendaItemType.SESSION,
+        120,
+        60,
+        "Pair with the team to build a small, observable event integration.",
+        SessionFormat.WORKSHOP,
+        SessionStatus.SCHEDULED,
+        "ai",
+        "workshop-room",
+        (("jonas-weber", SpeakerRole.SPEAKER),),
+    ),
+    _DemoAgendaSpec(
+        "community-close",
+        "Community Q&A and close",
+        AgendaItemType.NETWORKING,
+        195,
+        30,
+    ),
+)
+
+_PAST_AGENDA: tuple[_DemoAgendaSpec, ...] = (
+    _DemoAgendaSpec(
+        "registration",
+        "Welcome coffee",
+        AgendaItemType.LOGISTICS,
+        0,
+        30,
+    ),
+    _DemoAgendaSpec(
+        "innovation-keynote",
+        "Keynote: Technology with purpose",
+        AgendaItemType.SESSION,
+        30,
+        60,
+        "A practical keynote on building inclusive digital services.",
+        SessionFormat.TALK,
+        SessionStatus.FINISHED,
+        "innovation",
+        "innovation-stage",
+        (("aisha-rahman", SpeakerRole.SPEAKER),),
+        "Technology earns trust when it works for people with different needs, "
+        "languages and levels of access. We start by listening, test early with real "
+        "participants, and make accessibility part of the definition of done.",
+    ),
+    _DemoAgendaSpec(
+        "future-panel",
+        "Panel: The next decade of connected services",
+        AgendaItemType.SESSION,
+        105,
+        60,
+        "A moderated discussion about responsible, useful connected services.",
+        SessionFormat.PANEL,
+        SessionStatus.FINISHED,
+        "innovation",
+        "t-reso",
+        (
+            ("miguel-santos", SpeakerRole.SPEAKER),
+            ("nina-braun", SpeakerRole.MODERATOR),
+        ),
+    ),
+    _DemoAgendaSpec(
+        "closing",
+        "Closing & networking",
+        AgendaItemType.NETWORKING,
+        180,
+        30,
+    ),
+)
+
 
 @dataclass(frozen=True)
 class _PerkSpec:
@@ -286,6 +442,7 @@ class _TaskSpec:
     due_at: datetime
     assignee: str
     completed_at: datetime | None = None
+    agenda_item_key: str | None = None
 
 
 _TASKS: tuple[_TaskSpec, ...] = (
@@ -297,6 +454,7 @@ _TASKS: tuple[_TaskSpec, ...] = (
         TaskPriority.NORMAL,
         datetime(2027, 5, 10, 17, 0, tzinfo=EVENT_TIMEZONE),
         "lead",
+        agenda_item_key="opening-keynote",
     ),
     _TaskSpec(
         "room-signage",
@@ -306,6 +464,7 @@ _TASKS: tuple[_TaskSpec, ...] = (
         TaskPriority.HIGH,
         datetime(2027, 5, 17, 12, 0, tzinfo=EVENT_TIMEZONE),
         "staff",
+        agenda_item_key="registration",
     ),
     _TaskSpec(
         "catering-headcount",
@@ -315,6 +474,7 @@ _TASKS: tuple[_TaskSpec, ...] = (
         TaskPriority.URGENT,
         datetime(2027, 5, 5, 17, 0, tzinfo=EVENT_TIMEZONE),
         "lead",
+        agenda_item_key="lunch",
     ),
     _TaskSpec(
         "volunteer-call",
@@ -325,6 +485,7 @@ _TASKS: tuple[_TaskSpec, ...] = (
         datetime(2027, 3, 1, 17, 0, tzinfo=EVENT_TIMEZONE),
         "staff",
         completed_at=datetime(2027, 2, 26, 10, 0, tzinfo=EVENT_TIMEZONE),
+        agenda_item_key="closing",
     ),
 )
 
@@ -333,7 +494,7 @@ def _seed_id(key: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"event-experience-seed:{key}")
 
 
-def _berlin(year: int, month: int, day: int, hour: int, minute: int) -> datetime:
+def _event_local_time(year: int, month: int, day: int, hour: int, minute: int) -> datetime:
     return datetime(year, month, day, hour, minute, tzinfo=EVENT_TIMEZONE)
 
 
@@ -349,11 +510,105 @@ async def _insert_if_missing[ModelT: Base](
     session.add(model(**values))
 
 
-async def seed(session: AsyncSession) -> None:
+async def _upsert_demo_row[ModelT: Base](
+    session: AsyncSession,
+    model: type[ModelT],
+    identity: Any,
+    **values: Any,
+) -> None:
+    """Insert a demo row or refresh only the fields supplied by the caller."""
+    row = await session.get(model, identity)
+    if row is None:
+        session.add(model(**values))
+        return
+    for field, value in values.items():
+        setattr(row, field, value)
+
+
+async def _seed_agenda(
+    session: AsyncSession,
+    *,
+    event_key: str,
+    event_id: UUID,
+    start_at: datetime,
+    specs: tuple[_DemoAgendaSpec, ...],
+    track_ids: dict[str, UUID],
+    room_ids: dict[str, UUID],
+    speaker_ids: dict[str, UUID],
+    refresh_time_slots: bool = False,
+) -> dict[str, UUID]:
+    agenda_item_ids: dict[str, UUID] = {}
+    for order, spec in enumerate(specs):
+        row_key = f"{event_key}:{spec.key}"
+        agenda_item_id = _seed_id(f"agenda-item:{row_key}")
+        agenda_item_ids[spec.key] = agenda_item_id
+        await _insert_if_missing(
+            session,
+            AgendaItem,
+            agenda_item_id,
+            id=agenda_item_id,
+            event_id=event_id,
+            title=spec.title,
+            type=spec.item_type,
+            order=order,
+        )
+
+        slot_values = {
+            "id": _seed_id(f"time-slot:{row_key}"),
+            "agenda_item_id": agenda_item_id,
+            "start_at": start_at + timedelta(minutes=spec.start_offset_minutes),
+            "end_at": start_at
+            + timedelta(minutes=spec.start_offset_minutes + spec.duration_minutes),
+            "timezone": EVENT_TIMEZONE_NAME,
+        }
+        if refresh_time_slots:
+            await _upsert_demo_row(
+                session,
+                TimeSlot,
+                slot_values["id"],
+                **slot_values,
+            )
+        else:
+            await _insert_if_missing(
+                session,
+                TimeSlot,
+                slot_values["id"],
+                **slot_values,
+            )
+
+        if spec.session_format is None:
+            continue
+        await _insert_if_missing(
+            session,
+            Session,
+            agenda_item_id,
+            agenda_item_id=agenda_item_id,
+            description=spec.description,
+            speech_text=spec.speech_text,
+            format=spec.session_format,
+            status=spec.session_status,
+            language=Language.EN,
+            room_id=room_ids[spec.room_key] if spec.room_key is not None else None,
+            track_id=track_ids[spec.track_key] if spec.track_key is not None else None,
+        )
+        for speaker_key, speaker_role in spec.speaker_roles:
+            speaker_id = speaker_ids[speaker_key]
+            await _insert_if_missing(
+                session,
+                SessionSpeaker,
+                (agenda_item_id, speaker_id),
+                session_id=agenda_item_id,
+                speaker_id=speaker_id,
+                role=speaker_role,
+            )
+    return agenda_item_ids
+
+
+async def seed(session: AsyncSession, *, now: datetime = SEED_AT) -> None:
     """Insert the demo dataset into the caller's transaction.
 
     The caller owns the transaction: this function never commits, rolls back,
-    closes or opens a session.
+    closes or opens a session. The live demo event is positioned around `now`.
     """
     user_ids: dict[str, UUID] = {}
     missing_users: list[tuple[str, str, str, GlobalRole]] = []
@@ -456,8 +711,8 @@ async def seed(session: AsyncSession) -> None:
         type=EventType.CONFERENCE,
         status=EventStatus.PUBLISHED,
         visibility=EventVisibility.PUBLIC,
-        start_at=_berlin(2027, 5, 20, 9, 0),
-        end_at=_berlin(2027, 5, 20, 17, 30),
+        start_at=_event_local_time(2027, 5, 20, 9, 0),
+        end_at=_event_local_time(2027, 5, 20, 17, 30),
         timezone=EVENT_TIMEZONE_NAME,
         default_language=Language.EN,
         registration_required=True,
@@ -480,11 +735,64 @@ async def seed(session: AsyncSession) -> None:
         type=EventType.WORKSHOP,
         status=EventStatus.DRAFT,
         visibility=EventVisibility.PRIVATE,
-        start_at=_berlin(2027, 9, 14, 10, 0),
-        end_at=_berlin(2027, 9, 14, 16, 0),
+        start_at=_event_local_time(2027, 9, 14, 10, 0),
+        end_at=_event_local_time(2027, 9, 14, 16, 0),
         timezone=EVENT_TIMEZONE_NAME,
         default_language=Language.EN,
         registration_required=False,
+        organizer_id=organizer_id,
+        created_by_id=admin_id,
+        venue_id=venue_id,
+    )
+
+    live_event_id = _seed_id(f"event:{LIVE_EVENT_SLUG}")
+    live_start_at = now - timedelta(hours=1)
+    live_end_at = now + timedelta(hours=3)
+    await _upsert_demo_row(
+        session,
+        Event,
+        live_event_id,
+        id=live_event_id,
+        slug=LIVE_EVENT_SLUG,
+        title="Telekom AI Lab: Live Demo",
+        description=(
+            "A live, hands-on event about trustworthy AI in the network, practical integrations, "
+            "and the people building them."
+        ),
+        type=EventType.MEETUP,
+        status=EventStatus.PUBLISHED,
+        visibility=EventVisibility.PUBLIC,
+        start_at=live_start_at,
+        end_at=live_end_at,
+        timezone=EVENT_TIMEZONE_NAME,
+        default_language=Language.EN,
+        registration_required=True,
+        organizer_id=organizer_id,
+        created_by_id=admin_id,
+        venue_id=venue_id,
+    )
+
+    past_event_id = _seed_id(f"event:{PAST_EVENT_SLUG}")
+    past_start_at = now - timedelta(days=30)
+    await _insert_if_missing(
+        session,
+        Event,
+        past_event_id,
+        id=past_event_id,
+        slug=PAST_EVENT_SLUG,
+        title="Telekom Innovation Day — Demo Edition",
+        description=(
+            "A completed sample event with talks, a panel, attendee feedback, and follow-up "
+            "questions."
+        ),
+        type=EventType.CONFERENCE,
+        status=EventStatus.PUBLISHED,
+        visibility=EventVisibility.PUBLIC,
+        start_at=past_start_at,
+        end_at=past_start_at + timedelta(hours=4),
+        timezone=EVENT_TIMEZONE_NAME,
+        default_language=Language.EN,
+        registration_required=True,
         organizer_id=organizer_id,
         created_by_id=admin_id,
         venue_id=venue_id,
@@ -504,25 +812,52 @@ async def seed(session: AsyncSession) -> None:
             color=color,
         )
 
+    live_track_id = _seed_id(f"track:{LIVE_EVENT_SLUG}:ai")
+    await _insert_if_missing(
+        session,
+        Track,
+        live_track_id,
+        id=live_track_id,
+        event_id=live_event_id,
+        name="AI & Responsible Innovation",
+        color="#7C3AED",
+    )
+    past_track_id = _seed_id(f"track:{PAST_EVENT_SLUG}:innovation")
+    await _insert_if_missing(
+        session,
+        Track,
+        past_track_id,
+        id=past_track_id,
+        event_id=past_event_id,
+        name="Digital Innovation",
+        color="#0F766E",
+    )
+
     speaker_ids: dict[str, UUID] = {}
-    for key, name, bio, company, links in _SPEAKERS:
+    for key, name, email, bio, company, links in _SPEAKERS:
         speaker_id = _seed_id(f"speaker:{key}")
         speaker_ids[key] = speaker_id
-        await _insert_if_missing(
-            session,
-            Speaker,
-            speaker_id,
-            id=speaker_id,
-            name=name,
-            bio=bio,
-            company=company,
-            links=links,
-        )
+        speaker = await session.get(Speaker, speaker_id)
+        if speaker is None:
+            session.add(
+                Speaker(
+                    id=speaker_id,
+                    name=name,
+                    email=email,
+                    bio=bio,
+                    company=company,
+                    links=links,
+                )
+            )
+        elif speaker.email is None:
+            speaker.email = email
 
+    published_agenda_ids: dict[str, UUID] = {}
     for order, (key, title, item_type, start_hour, start_minute, end_hour, end_minute) in enumerate(
         _AGENDA
     ):
         agenda_item_id = _seed_id(f"agenda-item:{key}")
+        published_agenda_ids[key] = agenda_item_id
         await _insert_if_missing(
             session,
             AgendaItem,
@@ -541,8 +876,8 @@ async def seed(session: AsyncSession) -> None:
             time_slot_id,
             id=time_slot_id,
             agenda_item_id=agenda_item_id,
-            start_at=_berlin(2027, 5, 20, start_hour, start_minute),
-            end_at=_berlin(2027, 5, 20, end_hour, end_minute),
+            start_at=_event_local_time(2027, 5, 20, start_hour, start_minute),
+            end_at=_event_local_time(2027, 5, 20, end_hour, end_minute),
             timezone=EVENT_TIMEZONE_NAME,
         )
 
@@ -550,18 +885,22 @@ async def seed(session: AsyncSession) -> None:
         if session_spec is None:
             continue
         description, session_format, track_key, room_key, speakers = session_spec
-        await _insert_if_missing(
-            session,
-            Session,
-            agenda_item_id,
-            agenda_item_id=agenda_item_id,
-            description=description,
-            format=session_format,
-            status=SessionStatus.SCHEDULED,
-            language=Language.EN,
-            room_id=room_ids[room_key],
-            track_id=track_ids[track_key],
-        )
+        session_row = await session.get(Session, agenda_item_id)
+        if session_row is None:
+            session.add(
+                Session(
+                    agenda_item_id=agenda_item_id,
+                    description=description,
+                    speech_text=_SPEECH_TEXT.get(key),
+                    format=session_format,
+                    status=SessionStatus.SCHEDULED,
+                    language=Language.EN,
+                    room_id=room_ids[room_key],
+                    track_id=track_ids[track_key],
+                )
+            )
+        elif session_row.speech_text is None and _SPEECH_TEXT.get(key) is not None:
+            session_row.speech_text = _SPEECH_TEXT[key]
         for speaker_key, speaker_role in speakers:
             speaker_id = speaker_ids[speaker_key]
             await _insert_if_missing(
@@ -572,6 +911,28 @@ async def seed(session: AsyncSession) -> None:
                 speaker_id=speaker_id,
                 role=speaker_role,
             )
+
+    live_agenda_ids = await _seed_agenda(
+        session,
+        event_key=LIVE_EVENT_SLUG,
+        event_id=live_event_id,
+        start_at=live_start_at,
+        specs=_LIVE_AGENDA,
+        track_ids={"ai": live_track_id},
+        room_ids=room_ids,
+        speaker_ids=speaker_ids,
+        refresh_time_slots=True,
+    )
+    past_agenda_ids = await _seed_agenda(
+        session,
+        event_key=PAST_EVENT_SLUG,
+        event_id=past_event_id,
+        start_at=past_start_at,
+        specs=_PAST_AGENDA,
+        track_ids={"innovation": past_track_id},
+        room_ids=room_ids,
+        speaker_ids=speaker_ids,
+    )
 
     for position, perk in enumerate(_PERKS):
         perk_id = _seed_id(f"perk:{perk.key}")
@@ -595,29 +956,284 @@ async def seed(session: AsyncSession) -> None:
 
     for task in _TASKS:
         task_id = _seed_id(f"task:{task.key}")
+        task_row = await session.get(Task, task_id)
+        task_agenda_item_id = (
+            published_agenda_ids[task.agenda_item_key] if task.agenda_item_key is not None else None
+        )
+        if task_row is None:
+            session.add(
+                Task(
+                    id=task_id,
+                    event_id=published_event_id,
+                    title=task.title,
+                    description=task.description,
+                    status=task.status,
+                    priority=task.priority,
+                    due_at=task.due_at,
+                    assignee_id=user_ids[task.assignee],
+                    created_by_id=admin_id,
+                    agenda_item_id=task_agenda_item_id,
+                    created_at=SEED_AT,
+                    completed_at=task.completed_at,
+                )
+            )
+        elif task_row.agenda_item_id is None:
+            task_row.agenda_item_id = task_agenda_item_id
+
+    live_task_specs = (
+        (
+            "check-in-table",
+            "Prepare attendee check-in",
+            "Set up the QR scanner, test a sample pass, and keep the manual lookup ready.",
+            TaskStatus.TODO,
+            TaskPriority.HIGH,
+            "staff",
+            "doors",
+            timedelta(minutes=30),
+        ),
+        (
+            "speaker-demo",
+            "Check the live AI demo",
+            "Confirm the demo laptop, microphone, and fallback slides with the speaker.",
+            TaskStatus.IN_PROGRESS,
+            TaskPriority.NORMAL,
+            "volunteer",
+            "trustworthy-ai",
+            timedelta(minutes=45),
+        ),
+    )
+    for key, title, description, status, priority, assignee, agenda_key, due_in in live_task_specs:
+        task_id = _seed_id(f"task:{LIVE_EVENT_SLUG}:{key}")
         await _insert_if_missing(
             session,
             Task,
             task_id,
             id=task_id,
-            event_id=published_event_id,
-            title=task.title,
-            description=task.description,
-            status=task.status,
-            priority=task.priority,
-            due_at=task.due_at,
-            assignee_id=user_ids[task.assignee],
+            event_id=live_event_id,
+            title=title,
+            description=description,
+            status=status,
+            priority=priority,
+            due_at=now + due_in,
+            assignee_id=user_ids[assignee],
             created_by_id=admin_id,
+            agenda_item_id=live_agenda_ids[agenda_key],
             created_at=SEED_AT,
-            completed_at=task.completed_at,
         )
+
+    registrations = (
+        (PUBLISHED_EVENT_SLUG, published_event_id, "attendee", RegistrationStatus.CONFIRMED, None),
+        (PUBLISHED_EVENT_SLUG, published_event_id, "attendee2", RegistrationStatus.CONFIRMED, None),
+        (LIVE_EVENT_SLUG, live_event_id, "attendee", RegistrationStatus.CONFIRMED, None),
+        (
+            LIVE_EVENT_SLUG,
+            live_event_id,
+            "attendee2",
+            RegistrationStatus.ATTENDED,
+            now - timedelta(minutes=10),
+        ),
+        (
+            PAST_EVENT_SLUG,
+            past_event_id,
+            "attendee",
+            RegistrationStatus.ATTENDED,
+            past_start_at + timedelta(minutes=15),
+        ),
+        (
+            PAST_EVENT_SLUG,
+            past_event_id,
+            "attendee2",
+            RegistrationStatus.ATTENDED,
+            past_start_at + timedelta(minutes=20),
+        ),
+    )
+    for event_key, event_id, user_key, registration_status, checked_in_at in registrations:
+        registration_id = _seed_id(f"registration:{event_key}:{user_key}")
+        await _insert_if_missing(
+            session,
+            EventRegistration,
+            registration_id,
+            id=registration_id,
+            event_id=event_id,
+            user_id=user_ids[user_key],
+            status=registration_status,
+            created_at=SEED_AT,
+            checked_in_at=checked_in_at,
+        )
+
+    event_staff_id = _seed_id(f"event-staff:{LIVE_EVENT_SLUG}:volunteer")
+    await _insert_if_missing(
+        session,
+        EventStaff,
+        event_staff_id,
+        id=event_staff_id,
+        event_id=live_event_id,
+        user_id=user_ids["volunteer"],
+        role=EventRole.VOLUNTEER,
+        role_label="Floor volunteer",
+        checked_in_at=None,
+        from_organizer_membership=False,
+        since=SEED_AT,
+    )
+
+    selections = (
+        ("attendee", published_agenda_ids["ai-at-scale"]),
+        ("attendee", live_agenda_ids["build-with-api"]),
+        ("attendee2", live_agenda_ids["trustworthy-ai"]),
+        ("attendee2", live_agenda_ids["build-with-api"]),
+    )
+    for user_key, agenda_item_id in selections:
+        selection_id = _seed_id(f"agenda-selection:{user_key}:{agenda_item_id}")
+        await _insert_if_missing(
+            session,
+            AgendaSelection,
+            selection_id,
+            id=selection_id,
+            user_id=user_ids[user_key],
+            agenda_item_id=agenda_item_id,
+            created_at=SEED_AT,
+        )
+
+    for user_key, overall_rating, organizer_rating, venue_rating, comment in (
+        (
+            "attendee",
+            5,
+            5,
+            "GOOD",
+            "Clear schedule, welcoming volunteers, and useful practical sessions.",
+        ),
+        (
+            "attendee2",
+            4,
+            5,
+            "OK",
+            "Great speakers; the workshop room could use clearer signage.",
+        ),
+    ):
+        feedback_id = _seed_id(f"event-feedback:{PAST_EVENT_SLUG}:{user_key}")
+        await _insert_if_missing(
+            session,
+            EventFeedback,
+            feedback_id,
+            id=feedback_id,
+            event_id=past_event_id,
+            user_id=user_ids[user_key],
+            overall_rating=overall_rating,
+            organizer_rating=organizer_rating,
+            venue_rating=venue_rating,
+            session_ratings={
+                str(past_agenda_ids["innovation-keynote"]): 5,
+                str(past_agenda_ids["future-panel"]): 4,
+            },
+            comment=comment,
+            submitted_at=past_start_at + timedelta(hours=5),
+        )
+
+    expectation_id = _seed_id(f"event-expectation:{LIVE_EVENT_SLUG}:attendee")
+    await _insert_if_missing(
+        session,
+        EventExpectation,
+        expectation_id,
+        id=expectation_id,
+        event_id=live_event_id,
+        user_id=user_ids["attendee"],
+        expectation="Learn how to build a safe AI workflow and meet potential collaborators.",
+        created_at=SEED_AT,
+        updated_at=SEED_AT,
+    )
+
+    for key, user_key, question, answer, legacy_question in (
+        (
+            "answered",
+            "attendee",
+            "The microphone at the rear of the room is cutting out during talks.",
+            "Thanks for reporting this. We will replace the microphone before the next session.",
+            "Will the session slides be available after the event?",
+        ),
+        (
+            "open",
+            "attendee2",
+            "The accessibility sign is missing near the workshop room entrance.",
+            None,
+            "Is there a quiet space available during the workshop?",
+        ),
+    ):
+        question_id = _seed_id(f"event-question:{PAST_EVENT_SLUG}:{key}")
+        await _insert_if_missing(
+            session,
+            EventQuestion,
+            question_id,
+            id=question_id,
+            event_id=past_event_id,
+            user_id=user_ids[user_key],
+            question=question,
+            answer=answer,
+            created_at=SEED_AT,
+            answered_at=SEED_AT if answer is not None else None,
+        )
+        seeded_question = await session.get(EventQuestion, question_id)
+        if seeded_question is not None and seeded_question.question == legacy_question:
+            seeded_question.question = question
+
+    update_id = _seed_id(f"event-update:{LIVE_EVENT_SLUG}:doors")
+    await _insert_if_missing(
+        session,
+        EventUpdate,
+        update_id,
+        id=update_id,
+        event_id=live_event_id,
+        sender_id=admin_id,
+        audience=EventUpdateAudience.ALL_REGISTERED,
+        channel=EventUpdateChannel.ANNOUNCEMENT,
+        title="Doors are open",
+        body="Check in at the welcome desk. The first session begins in 45 minutes.",
+        created_at=now - timedelta(minutes=15),
+    )
+
+    for user_key in ("attendee", "attendee2"):
+        preference_id = _seed_id(f"event-update-preference:{LIVE_EVENT_SLUG}:{user_key}")
+        await _insert_if_missing(
+            session,
+            EventUpdatePreference,
+            preference_id,
+            id=preference_id,
+            event_id=live_event_id,
+            user_id=user_ids[user_key],
+            schedule_changes=True,
+            reminders=True,
+            announcements=True,
+            partners_offers=False,
+            updated_at=SEED_AT,
+        )
+
+    demo_event_ids = (
+        published_event_id,
+        draft_event_id,
+        live_event_id,
+        past_event_id,
+    )
+    demo_events = await session.scalars(select(Event).where(Event.id.in_(demo_event_ids)))
+    for event in demo_events:
+        if event.timezone == _LEGACY_EVENT_TIMEZONE_NAME:
+            event.timezone = EVENT_TIMEZONE_NAME
+
+    demo_time_slots = await session.scalars(
+        select(TimeSlot)
+        .join(AgendaItem, AgendaItem.id == TimeSlot.agenda_item_id)
+        .where(AgendaItem.event_id.in_(demo_event_ids))
+    )
+    for time_slot in demo_time_slots:
+        if time_slot.timezone == _LEGACY_EVENT_TIMEZONE_NAME:
+            time_slot.timezone = EVENT_TIMEZONE_NAME
 
 
 async def _run() -> None:
+    if get_settings().app_env != "local":
+        raise RuntimeError("Demo data may only be seeded when APP_ENV=local.")
     try:
         async with get_sessionmaker()() as session:
             async with session.begin():
-                await seed(session)
+                await seed(session, now=datetime.now(UTC))
     finally:
         await get_engine().dispose()
         get_engine.cache_clear()
@@ -629,9 +1245,11 @@ def main() -> None:
     print(
         "Demo data ready.\n"
         "  users: admin@example.com, lead@example.com, staff@example.com, "
-        "attendee@example.com\n"
+        "attendee@example.com, attendee2@example.com, "
+        "volunteer@example.com\n"
         f"  password: {DEMO_PASSWORD}\n"
-        f"  events: {PUBLISHED_EVENT_SLUG} (published), {DRAFT_EVENT_SLUG} (draft)"
+        f"  events: {PUBLISHED_EVENT_SLUG} (published), {LIVE_EVENT_SLUG} (live), "
+        f"{PAST_EVENT_SLUG} (past), {DRAFT_EVENT_SLUG} (draft)"
     )
 
 

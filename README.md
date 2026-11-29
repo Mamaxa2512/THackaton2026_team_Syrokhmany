@@ -138,29 +138,50 @@ uv run alembic upgrade head
 uv run python -m app.seed
 ```
 
-The command is idempotent: it inserts missing rows, repairs legacy reserved
-demo email addresses, and does not duplicate seeded data.
+The command is local-only and idempotent: it inserts missing demo rows, repairs
+legacy reserved demo email addresses, refreshes the live demo event's time window,
+and does not clear the database or overwrite attendance, feedback, or task progress.
 
 > **Warning:** the seed creates a known admin credential
 > (`admin@example.com` / `Demo1234!`). Use it only against a local
 > development database.
 
-The seed expects a migrated, seed-managed database: if `admin@example.com`
-or the demo event slugs already exist with different IDs, start from a clean
-database.
+Run it only against a local/demo database. It never deletes existing rows. If a
+demo email or event slug already belongs to a different record, the unique
+constraint will stop the seed; resolve that conflict deliberately rather than
+resetting a database that contains data you need.
 
 | Email | Name | Role |
 |---|---|---|
 | `admin@example.com` | Ada Admin | Global admin, organizer owner |
 | `lead@example.com` | Lea Lead | Organizer manager |
 | `staff@example.com` | Sam Staff | Organizer member |
-| `attendee@example.com` | Alex Attendee | Attendee, no organizer membership |
+| `attendee@example.com` | Alex Attendee | Attendee with a live-event pass awaiting check-in |
+| `attendee2@example.com` | Jamie Chen | Attendee with a checked-in live-event pass and past-event feedback |
+| `volunteer@example.com` | Morgan Volunteer | Event-only volunteer for the live demo; assigned a task |
 
-All four accounts use the password `Demo1234!`.
+All six records have the local-dev password `Demo1234!`; password mode in the
+app is intended for organizers. Attendees can sign in with an email code; read
+the code from Mailpit at `http://localhost:8025` on the development computer
+and enter it on the phone. Use only a trusted local network for these demo
+credentials.
 
-Seeded events: `telekom-tech-summit-2027` (published, public conference with
-agenda, speakers, perks and tasks) and `telekom-cloud-workshop-2027` (draft,
-private workshop).
+Seeded events:
+
+- `telekom-tech-summit-2027` — published conference with agenda, speakers, perks,
+  attendee plans and organizer tasks.
+- `telekom-ai-lab-live-demo` — a live event positioned around the seed run time,
+  with event-only volunteer access, registrations, one unscanned attendee pass,
+  announcements and assignable tasks.
+- `telekom-innovation-day-demo` — a past event with checked-in attendees,
+  feedback and organizer Q&A.
+- `telekom-cloud-workshop-2027` — private draft workshop.
+
+For the QR check-in scenario, sign in as `staff@example.com` or
+`lead@example.com`, open the live event's attendance screen, then scan the
+unscanned pass belonging to `attendee@example.com`. The event-only volunteer
+can access assigned tasks, but is deliberately not allowed to view attendee
+registrations.
 
 Frontend, from `frontend`:
 
@@ -172,7 +193,91 @@ bun run dev
 Local `bun run dev` talks to `http://localhost:8000/api/v1`; the Docker image uses the
 same-origin `/api/v1` path instead.
 
-To test camera scanning from a phone on the same trusted network, run `bun run dev:https`
-and open the HTTPS network URL printed by Vite. The development certificate may need to
-be accepted by the phone's browser. Use a trusted HTTPS tunnel if the device does not
-accept the local certificate.
+### Web Push on phones
+
+Web Push needs a VAPID public/private key pair. Put the public and private keys
+in the root `.env` as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; keep the
+private key server-side and never add it to frontend configuration. For local
+Vite development, create `frontend/.env.local` with the same public key:
+
+```dotenv
+VITE_VAPID_PUBLIC_KEY=<your VAPID public key>
+```
+
+Restart Vite after changing the key. Docker Compose passes the public key to the
+web build from the root `.env`; rebuild the web service after changing it:
+
+```bash
+docker compose up -d --build web
+```
+
+On the phone, use the HTTPS LAN setup below, install DT Events to the Home
+Screen, open the installed PWA, then enable **Push notifications on this
+device** from the profile. iOS/iPadOS requires version 16.4 or newer and an
+installed PWA. The browser asks for permission only after tapping the enable
+button. Local Vite development also needs the notification worker running
+(`uv run python -m app.notifications` from `backend/src`); Compose starts its
+notification worker automatically.
+
+### Test on phones over the local network
+
+For ordinary UI testing, use the computer's LAN IP (find it with `ip addr` on
+Linux, `ipconfig getifaddr en0` on macOS, or `ipconfig` on Windows). Keep all
+devices on the same trusted Wi-Fi and allow inbound TCP port `5173` in the
+computer's firewall. Replace `192.168.1.50` below with the computer's LAN IP.
+For a LAN session using the Compose API, allow that exact frontend origin and
+start the API services:
+
+```bash
+API_APP_URL=http://192.168.1.50:5173 docker compose up -d db mailpit api
+```
+
+Start Vite from `frontend`:
+
+```bash
+bun run dev --host 0.0.0.0
+```
+
+Open `http://192.168.1.50:5173` on each phone.
+
+To scan QR codes with the live camera, browsers require a secure context. Use a
+locally trusted certificate rather than accepting a certificate warning:
+
+1. Install [mkcert](https://github.com/FiloSottile/mkcert) on the development
+   computer and run `mkcert -install`.
+2. From `frontend`, create a local certificate outside the repository:
+
+   ```bash
+   CERT_DIR="$HOME/.local/share/dt-events-certs"
+   mkdir -p "$CERT_DIR"
+   mkcert -cert-file "$CERT_DIR/lan.pem" -key-file "$CERT_DIR/lan-key.pem" 192.168.1.50 localhost 127.0.0.1
+   ```
+
+3. Configure the backend origin for HTTPS and start the API and Vite:
+
+   ```bash
+   API_APP_URL=https://192.168.1.50:5173 docker compose up -d db mailpit api
+   ```
+
+   From `frontend`, in another terminal:
+
+   ```bash
+   VITE_SSL_CERT="$HOME/.local/share/dt-events-certs/lan.pem" \
+     VITE_SSL_KEY="$HOME/.local/share/dt-events-certs/lan-key.pem" bun run dev:https
+   ```
+
+4. Install and trust the mkcert **root certificate** on each phone, then open
+   `https://192.168.1.50:5173`. Find the root certificate directory with
+   `mkcert -CAROOT`; transfer only `rootCA.pem` through a trusted channel. Never
+   copy or share `rootCA-key.pem`.
+
+   On iPhone, after installing the root certificate profile, enable it under
+   **Settings → General → About → Certificate Trust Settings**. On Android,
+   install the root certificate as a CA certificate.
+
+The app's `/api` requests are proxied by Vite to the API container through the
+computer's loopback port, so phones do not need direct access to port `8000`.
+Keep the demo on a trusted network: the seeded accounts share a known password.
+If you only need to
+test the flow without camera access, use the HTTP URL and the scanner's photo
+or manual-code fallback.

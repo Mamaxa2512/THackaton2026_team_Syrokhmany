@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { ExternalLink } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -13,6 +14,7 @@ import {
 } from '@/features/events/use-events'
 import { useCreateOrganizer } from '@/features/organizers/use-organizers'
 import { USE_MOCK_API } from '@/shared/api/config'
+import { getGoogleMapsSearchUrl } from '@/shared/lib/maps'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
 import { Chip } from '@/shared/ui/chip'
@@ -129,6 +131,7 @@ export function EventDetailsPage() {
   const selectedStatus = useWatch({ control: form.control, name: 'status' })
   const venueName = useWatch({ control: form.control, name: 'venueName' })
   const venueAddress = useWatch({ control: form.control, name: 'venueAddress' })
+  const mapsUrl = getGoogleMapsSearchUrl(venueName, venueAddress)
   const statusOptions: Array<{ value: EventStatus; label: string }> =
     isCreateMode
       ? [{ value: 'DRAFT', label: 'Draft' }]
@@ -302,6 +305,17 @@ export function EventDetailsPage() {
             address={venueAddress}
             onClick={() => setLocationSheetOpen(true)}
           />
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-primary hover:underline"
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              Open in Google Maps
+            </a>
+          )}
         </div>
 
         <SegmentedControl<EventStatus>

@@ -261,10 +261,10 @@ export function OrganizerOverviewPage() {
             </span>
             <span>
               <span className="block text-[16px] font-bold text-foreground">
-                Attendee questions
+                Attendee issue reports
               </span>
               <span className="block text-[12px] text-muted-foreground">
-                Reply privately to registered attendees
+                Respond privately to event problems
               </span>
             </span>
           </span>

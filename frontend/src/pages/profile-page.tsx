@@ -8,6 +8,7 @@ import {
   useUpdateProfile,
 } from '@/features/auth/use-auth'
 import { CalendarConnections } from '@/features/calendar/calendar-connections'
+import { PushNotificationSettings } from '@/features/notifications/push-notification-settings'
 import { USE_MOCK_API } from '@/shared/api/config'
 import { getShortTimezoneName, getUserTimezone } from '@/shared/lib/date'
 import { Avatar } from '@/shared/ui/avatar'
@@ -271,6 +272,8 @@ function ProfileForm({ user }: ProfileFormProps) {
           />
         </div>
       </div>
+
+      {!USE_MOCK_API && <PushNotificationSettings />}
 
       <Button
         type="submit"

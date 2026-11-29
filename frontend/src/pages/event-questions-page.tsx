@@ -32,10 +32,10 @@ export function EventQuestionsPage() {
     try {
       await createMutation.mutateAsync(question)
       setQuestion('')
-      showToast('Your private question was sent to the organizers.', 'success')
+      showToast('Your private issue report was sent to the organizers.', 'success')
     } catch (error) {
       showToast(
-        error instanceof ApiError ? error.message : 'Could not send your question.',
+        error instanceof ApiError ? error.message : 'Could not send your issue report.',
         'error',
       )
     }
@@ -59,7 +59,7 @@ export function EventQuestionsPage() {
 
   if (userPending || eventPending) {
     return (
-      <ScreenLayout headerVariant="back" title="Ask organizers">
+      <ScreenLayout headerVariant="back" title="Report an issue">
         <div className="mt-4 h-40 animate-pulse rounded-[16px] bg-surface" />
       </ScreenLayout>
     )
@@ -67,11 +67,11 @@ export function EventQuestionsPage() {
 
   if (!user) {
     return (
-      <ScreenLayout headerVariant="back" title="Ask organizers">
+      <ScreenLayout headerVariant="back" title="Report an issue">
         <div className="mt-6 space-y-4 rounded-[18px] bg-surface p-5 text-center">
-          <h2 className="text-[20px] font-bold">Sign in to ask a question</h2>
+          <h2 className="text-[20px] font-bold">Sign in to report an issue</h2>
           <p className="text-[14px] text-muted-foreground">
-            Your question and the organizer&apos;s reply are private to you and
+            Your report and the organizer&apos;s response are private to you and
             the event team.
           </p>
           <Button
@@ -90,7 +90,7 @@ export function EventQuestionsPage() {
 
   if (eventError || !event) {
     return (
-      <ScreenLayout headerVariant="back" title="Ask organizers">
+      <ScreenLayout headerVariant="back" title="Report an issue">
         <p role="alert" className="mt-4 rounded-[14px] bg-surface p-4 text-sm">
           Event not found or no longer available.
         </p>
@@ -102,14 +102,14 @@ export function EventQuestionsPage() {
     return (
       <ScreenLayout
         headerVariant="back"
-        title="Ask organizers"
+        title="Report an issue"
         tabRole="attendee"
         eventSlug={slug}
       >
         <div className="mt-4 space-y-4 rounded-[18px] bg-surface p-5 text-center">
-          <h2 className="text-[20px] font-bold">Register to ask the organizers</h2>
+          <h2 className="text-[20px] font-bold">Register to report an event issue</h2>
           <p className="text-[14px] text-muted-foreground">
-            Questions are private and can be sent by registered attendees.
+            Issue reports are private and can be sent by registered attendees.
           </p>
           <Button
             variant="primary"
@@ -127,7 +127,7 @@ export function EventQuestionsPage() {
   return (
     <ScreenLayout
       headerVariant="back"
-      title="Ask organizers"
+      title="Report an issue"
       tabRole="attendee"
       eventSlug={slug}
     >
@@ -135,18 +135,20 @@ export function EventQuestionsPage() {
         <div>
           <h2 className="text-[20px] font-bold">{event.title}</h2>
           <p className="mt-1 text-[14px] text-muted-foreground">
-            Your questions and replies are private to you and the event team.
+            Report problems with the venue, schedule, accessibility, or event
+            experience. Your report and replies stay private to you and the
+            event team.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 rounded-[16px] bg-surface p-4">
           <Textarea
-            label="What would you like to ask?"
+            label="What problem are you experiencing at this event?"
             rows={4}
             maxLength={2000}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask about access, the schedule, or anything else..."
+            placeholder="Describe what happened, where, and when..."
             required
           />
           <Button
@@ -155,7 +157,7 @@ export function EventQuestionsPage() {
             fullWidth
             disabled={!question.trim() || createMutation.isPending}
           >
-            {createMutation.isPending ? 'Sending...' : 'Send private question'}
+            {createMutation.isPending ? 'Sending...' : 'Send private issue report'}
           </Button>
         </form>
 
@@ -169,15 +171,15 @@ export function EventQuestionsPage() {
           </p>
         ) : questionsQuery.data.length === 0 ? (
           <p className="rounded-[14px] bg-surface p-4 text-[14px] text-muted-foreground">
-            You have not asked a question yet.
+            You have not reported an issue yet.
           </p>
         ) : (
-          <section aria-label="Your questions" className="space-y-3">
+          <section aria-label="Your issue reports" className="space-y-3">
             {questionsQuery.data.map((item) => (
               <article key={item.id} className="space-y-2 rounded-[16px] bg-surface p-4">
                 <p className="text-[15px] font-semibold">{item.question}</p>
                 <p className="text-[12px] text-muted-foreground">
-                  {item.answeredAt ? 'Answered by the organizers' : 'Waiting for a reply'}
+                  {item.answeredAt ? 'Response from the organizers' : 'Waiting for organizer response'}
                 </p>
                 {item.answer && (
                   <p className="rounded-[12px] bg-background p-3 text-[14px] leading-relaxed">

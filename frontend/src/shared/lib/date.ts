@@ -1,5 +1,7 @@
 import type { EventPhase } from '@/entities/domain'
 
+export const DEFAULT_EVENT_TIMEZONE = 'Europe/Bratislava'
+
 /**
  * Detects the user's IANA timezone from the browser (e.g. "Europe/Bratislava").
  */

@@ -9,6 +9,7 @@ import {
 } from '@/features/events/use-events'
 import { useInviteOrganizerMember } from '@/features/organizers/use-organizers'
 import { USE_MOCK_API } from '@/shared/api/config'
+import { DEFAULT_EVENT_TIMEZONE } from '@/shared/lib/date'
 import { Avatar } from '@/shared/ui/avatar'
 import { BottomSheet } from '@/shared/ui/bottom-sheet'
 import { Button } from '@/shared/ui/button'
@@ -161,7 +162,7 @@ export function OrganizerSettingsPage() {
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Timezone</span>
               <span className="font-semibold text-foreground">
-                {event?.timezone ?? 'Europe/Berlin'}
+                {event?.timezone ?? DEFAULT_EVENT_TIMEZONE}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">

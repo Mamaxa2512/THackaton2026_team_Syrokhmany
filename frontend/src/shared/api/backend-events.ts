@@ -3,8 +3,10 @@ import type {
   AgendaItem,
   EventDetail,
   EventPerk,
+  EventRole,
   EventRegistration,
   EventSummary,
+  EventTeamMember,
   OrganizerRole,
   User,
   UserEventItem,
@@ -27,6 +29,16 @@ interface MyRegistration extends EventRegistration {
 interface PublicEvent extends EventSummary {
   agenda: AgendaItem[]
   perks: EventPerk[]
+}
+
+interface BackendEventStaff {
+  id: string
+  eventId: string
+  userId: string
+  name: string | null
+  email: string
+  role: EventRole
+  roleLabel: string | null
 }
 
 interface Membership {
@@ -131,6 +143,18 @@ export function selectedIds(plan: BackendPlan): string[] {
   return plan.days.flatMap((day) => day.items.map((selection) => selection.agendaItemId))
 }
 
+function toEventTeamMember(member: BackendEventStaff): EventTeamMember {
+  return {
+    id: member.id,
+    userId: member.userId,
+    name: member.name ?? member.email,
+    email: member.email,
+    role: member.role,
+    roleLabel: member.roleLabel ?? member.role,
+    isOwner: member.role === 'LEAD',
+  }
+}
+
 export async function getBackendEvent(slugOrId: string): Promise<EventDetail> {
   const user = await getCurrentUser()
   const personal = await personalEvents(user)
@@ -154,16 +178,25 @@ export async function getBackendEvent(slugOrId: string): Promise<EventDetail> {
     }
   }
   const registration = personal.registrations.find((item) => item.eventId === event.id)
-  const plan = activeRegistration(registration) && event.status === 'PUBLISHED'
-    ? await apiRequest<BackendPlan>(`/users/me/agenda-selections?eventId=${event.id}`)
-    : null
+  const canManageTeam = Boolean(
+    event.organizer &&
+      personal.managedOrganizerIds.has(event.organizer.id),
+  )
+  const [plan, team] = await Promise.all([
+    activeRegistration(registration) && event.status === 'PUBLISHED'
+      ? apiRequest<BackendPlan>(`/users/me/agenda-selections?eventId=${event.id}`)
+      : Promise.resolve(null),
+    canManageTeam
+      ? allPages<BackendEventStaff>(`/events/${event.id}/staff`)
+      : Promise.resolve([]),
+  ])
   const tracks = new Map(event.agenda.flatMap((item) => item.track ? [[item.track.id, item.track] as const] : []))
   return {
     ...toUserEvent(event, personal),
     agenda: event.agenda,
     perks: event.perks,
     tracks: [...tracks.values()],
-    team: [],
+    team: team.map(toEventTeamMember),
     selectedAgendaItemIds: plan ? selectedIds(plan) : [],
     registrationId: activeRegistration(registration) ? registration?.id ?? null : null,
     myPassCode: activeRegistration(registration)

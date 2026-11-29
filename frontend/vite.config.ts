@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
@@ -6,17 +7,33 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const useHttps = process.env.VITE_HTTPS === 'true'
+const certPath = process.env.VITE_SSL_CERT
+const keyPath = process.env.VITE_SSL_KEY
+
+if (Boolean(certPath) !== Boolean(keyPath)) {
+  throw new Error('Set both VITE_SSL_CERT and VITE_SSL_KEY to use a trusted HTTPS certificate.')
+}
+
+if ((certPath || keyPath) && !useHttps) {
+  throw new Error('VITE_SSL_CERT and VITE_SSL_KEY require VITE_HTTPS=true.')
+}
+
+const customHttps =
+  certPath && keyPath
+    ? { cert: readFileSync(certPath), key: readFileSync(keyPath) }
+    : undefined
 
 // https://vite.dev/config/
 export default defineConfig({
   server: {
+    ...(customHttps ? { https: customHttps } : {}),
     proxy: {
       '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
       '/health': { target: 'http://127.0.0.1:8000', changeOrigin: false },
     },
   },
   plugins: [
-    ...(useHttps ? [basicSsl()] : []),
+    ...(useHttps && !customHttps ? [basicSsl()] : []),
     react(),
     tailwindcss(),
     VitePWA({
@@ -66,6 +83,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        importScripts: ['/push-sw.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/health$/],
       },
